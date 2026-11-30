@@ -3,6 +3,9 @@
 Test candidate integrating the existing Texture Downloader v2, PS2 ISO Builder
 and a pinned, unmodified prebuilt PCSX2 Extended RAM Linux build. No emulator core changes.
 
+Download the [v0.1.0-rc1 pre-release](https://github.com/antdroidx/NCAA-NEXT-Linux/releases/tag/v0.1.0-rc1).
+See [validated checks and remaining hardware tests](BUILD_RESULTS.md).
+
 ## Install and play
 
 Download the Linux x86-64 AppImage from this repository's Actions artifacts or
