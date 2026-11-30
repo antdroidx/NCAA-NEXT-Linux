@@ -31,7 +31,15 @@ jobs:
           npx playwright install --with-deps chromium
           npx playwright test --reporter=line
       - name: Prepare bundled ISO Builder, Java and Git
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash scripts/prepare-linux.sh
+      - name: Test unmodified bundled Extended RAM emulator startup
+        run: |
+          mkdir -p .build/emulator-test
+          XDG_CONFIG_HOME="$PWD/.build/emulator-test" xvfb-run -a src-tauri/resources/pcsx2/AppRun -testconfig
+          test -f .build/emulator-test/PCSX2/inis/PCSX2.ini
+          head -n 70 src-tauri/resources/pcsx2/AppRun || true
       - name: Test real bundled ISO Builder
         run: python3 scripts/test-builder.py
       - name: Rust tests (upstream downloader and launcher)

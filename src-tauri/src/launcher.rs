@@ -17,6 +17,7 @@ pub struct Installation {
     pub game_iso: String,
     pub game_version: String,
     pub emulator: String,
+    pub bundled_emulator: bool,
     pub high_memory_confirmed: bool,
     pub bios: String,
     pub textures: String,
@@ -53,6 +54,12 @@ pub fn save_installation(app: AppHandle, installation: Installation) -> Result<I
         &installation.emulator, &installation.bios, &installation.textures] { valid_path(path)?; }
     if installation.storage.is_empty() { return Err("Choose a persistent storage directory first.".into()); }
     let mut i = installation;
+    let bundled = app.path().resource_dir().map_err(err)?.join("resources/pcsx2/AppRun");
+    if i.emulator.is_empty() && bundled.is_file() {
+        i.bundled_emulator = true;
+        i.high_memory_confirmed = true;
+    }
+    if i.bundled_emulator && !bundled.is_file() { return Err("Bundled emulator is missing. Select an existing Extended RAM build or reinstall the AppImage.".into()); }
     let root = PathBuf::from(&i.storage);
     fs::create_dir_all(&root).map_err(err)?;
     let root = root.canonicalize().map_err(err)?;
@@ -108,11 +115,11 @@ pub fn cancel_iso_job() { CANCEL.store(true, Ordering::SeqCst); }
 
 fn builder(app: &AppHandle) -> Result<Command, String> {
     let root = app.path().resource_dir().map_err(err)?.join("resources/iso-builder");
-    let java = root.join("lib/runtime/bin/java");
-    let jar = root.join("lib/app/PS2-ISO-Builder-0.4.0.jar");
-    if !java.is_file() || !jar.is_file() { return Err("Bundled ISO Builder is missing. Re-download the complete AppImage.".into()); }
-    let mut cmd = Command::new(java);
-    cmd.args(["-Djava.awt.headless=true", "-Xmx512m", "-jar"]).arg(jar);
+    // jpackage's runtime deliberately has no bin/java. Use its supported CLI launcher.
+    let executable = root.join("bin/PS2-ISO-Builder");
+    if !executable.is_file() { return Err("Bundled ISO Builder is missing. Re-download the complete AppImage.".into()); }
+    let mut cmd = Command::new(executable);
+    cmd.env("JAVA_TOOL_OPTIONS", "-Djava.awt.headless=true").env_remove("LD_LIBRARY_PATH").env_remove("LD_PRELOAD");
     Ok(cmd)
 }
 
@@ -270,7 +277,12 @@ pub fn emulator_args(game: Option<&str>) -> Vec<String> {
 pub async fn launch_emulator(app: AppHandle, settings: bool) -> Result<(), String> {
     let _job = Job::start()?;
     let i = load_installation(app.clone())?;
-    let exe = require_file(&i.emulator, "PCSX2 Extended RAM executable")?;
+    let selected = if i.bundled_emulator {
+        app.path().resource_dir().map_err(err)?.join("resources/pcsx2/AppRun").to_string_lossy().to_string()
+    } else { i.emulator.clone() };
+    // Do not canonicalize AppRun: the upstream wrapper needs its original location.
+    require_file(&selected, "PCSX2 Extended RAM executable")?;
+    let exe = PathBuf::from(selected);
     if !i.high_memory_confirmed { return Err("Confirm that the selected PCSX2 build is the NCAA NEXT Extended RAM version.".into()); }
     if exe.parent().unwrap().join("portable.ini").exists() { return Err("This emulator has portable.ini beside it and would ignore the isolated configuration. Select a non-portable build/AppImage.".into()); }
     if !settings { require_file(&i.game_iso, "Installed game ISO")?; require_file(&i.bios, "PS2 BIOS")?; }

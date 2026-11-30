@@ -7,10 +7,10 @@ import { useController } from "./useController";
 
 interface Installation {
   storage: string; original: string; installer: string; game_iso: string;
-  game_version: string; emulator: string; high_memory_confirmed: boolean;
+  game_version: string; emulator: string; bundled_emulator: boolean; high_memory_confirmed: boolean;
   bios: string; textures: string; setup_complete: boolean;
 }
-const empty: Installation = { storage: "", original: "", installer: "", game_iso: "", game_version: "", emulator: "", high_memory_confirmed: false, bios: "", textures: "", setup_complete: false };
+const empty: Installation = { storage: "", original: "", installer: "", game_iso: "", game_version: "", emulator: "", bundled_emulator: false, high_memory_confirmed: false, bios: "", textures: "", setup_complete: false };
 type Screen = "home" | "setup" | "iso" | "textures" | "help";
 const steps = ["Storage", "Original ISO", "NEXT package", "Create ISO", "Textures", "Emulator & BIOS", "Play"];
 
@@ -48,7 +48,7 @@ export default function App() {
     setInstallation(saved); return saved;
   }
   function change(key: keyof Installation, value: string | boolean) {
-    setInstallation(i => ({ ...i, [key]: value }));
+    setInstallation(i => ({ ...i, [key]: value, ...(key === "emulator" ? { bundled_emulator: false, high_memory_confirmed: false } : {}) }));
     if (key === "original" || key === "installer" || key === "storage") { setApproval(""); setReview(""); }
   }
   async function pick(key: keyof Installation, directory = false, extensions?: string[]) {
@@ -97,11 +97,13 @@ export default function App() {
     {installation.game_iso && <p className="success">Registered ISO: {installation.game_iso}</p>}
   </>;
   const emulatorPanel = <>
-    <p>Select the Linux x86-64 build from <strong>JDHalfrack’s ncaa-next-highmem-fix branch</strong>. Ordinary PCSX2 builds are not a substitute. This release detects/imports an existing emulator; it does not bundle one.</p>
+    <p>The verified prebuilt Linux emulator from <strong>JDHalfrack’s ncaa-next-highmem-fix branch</strong> is included. You may also select an existing compatible Extended RAM build.</p>
+    {installation.bundled_emulator && <p className="success">Bundled PCSX2 Extended RAM is selected. No separate emulator download needed.</p>}
+    <button disabled={locked || !installation.storage} onClick={() => void task("Selecting bundled emulator", async () => { await save({ ...installation, emulator: "", bundled_emulator: true, high_memory_confirmed: true }); })}>Use bundled Extended RAM emulator</button>
     {field("emulator", "PCSX2 Extended RAM executable or AppImage")}
     <div className="actions"><button disabled={locked} onClick={() => void task("Finding PCSX2", async () => setCandidates(await invoke<string[]>("detect_emulators")))}>Find installed PCSX2</button></div>
     {candidates.map(path => <button className="candidate" disabled={locked} key={path} onClick={() => { change("emulator", path); change("high_memory_confirmed", false); }}>{path}</button>)}
-    <label className="check"><input type="checkbox" disabled={locked} checked={installation.high_memory_confirmed} onChange={e => change("high_memory_confirmed", e.target.checked)} />I confirm this is the NCAA NEXT Extended RAM build.</label>
+    {!installation.bundled_emulator && <label className="check"><input type="checkbox" disabled={locked} checked={installation.high_memory_confirmed} onChange={e => change("high_memory_confirmed", e.target.checked)} />I confirm this is the NCAA NEXT Extended RAM build.</label>}
     <p className="muted">Filename detection cannot verify the high-memory patch. Configurations and saves use {installation.storage || "your storage directory"}/emulator/PCSX2. Existing system and EmuDeck settings stay separate.</p>
     <div className="actions"><button disabled={locked || !installation.storage} onClick={() => void task("Importing BIOS", async () => {
       await save(); const source = await open({ multiple: false, title: "Select your extracted PS2 BIOS ROM (not ZIP)" });
@@ -111,7 +113,7 @@ export default function App() {
       await save(); const source = await open({ multiple: false, title: "Copy existing PCSX2.ini into isolated profile", filters: [{ name: "PCSX2 configuration", extensions: ["ini"] }] });
       if (typeof source === "string") { await invoke("import_profile", { source }); setNotice("Profile copied. Original configuration retained."); }
     })}>Import PCSX2.ini / controller mappings</button>
-    <button disabled={locked || !installation.emulator || !installation.storage} onClick={() => void task("PCSX2 settings open — close PCSX2 to return", () => launch(true))}>Open emulator settings & configure controller</button></div>
+    <button disabled={locked || (!installation.emulator && !installation.bundled_emulator) || !installation.storage} onClick={() => void task("PCSX2 settings open — close PCSX2 to return", () => launch(true))}>Open emulator settings & configure controller</button></div>
     <p>{installation.bios ? `BIOS imported: ${installation.bios}` : "Import an extracted BIOS ROM that you own. ZIP archives must be extracted first."}</p>
     <p>In PCSX2 Settings → Controllers, select SDL and use Automatic Mapping for the Steam Deck controller. Imported mappings are retained. Steam’s Gamepad layout exposes the Deck controls in Gaming Mode.</p>
   </>;
@@ -133,9 +135,9 @@ export default function App() {
       {screen === "home" && <>
         <section className="hero"><span className="eyebrow">YOUR GAME. READY WHEN YOU ARE.</span><h2>College football,<br />on your Deck.</h2>
           <p>{installation.game_version || "NEXT 27 · version not recorded"}</p>
-          <button className="play" disabled={locked || !installation.game_iso || !installation.bios || !installation.emulator || !installation.high_memory_confirmed} onClick={() => void task("Game running — exit PCSX2 to return", () => launch())}>▶ Play NCAA NEXT 27</button>
+          <button className="play" disabled={locked || !installation.game_iso || !installation.bios || (!installation.emulator && !installation.bundled_emulator) || !installation.high_memory_confirmed} onClick={() => void task("Game running — exit PCSX2 to return", () => launch())}>▶ Play NCAA NEXT 27</button>
           <p className="muted">{installation.game_iso ? installation.game_iso : "Complete setup or import your existing ISO to get started."}</p></section>
-        <section className="status-grid"><article><h3>Installation</h3><p>{installation.setup_complete ? "Setup saved" : "Setup incomplete"}</p></article><article><h3>Textures</h3><p>{textureStatus}</p></article><article><h3>Emulator</h3><p>{installation.emulator ? (installation.high_memory_confirmed ? "Extended RAM confirmed by user" : "Compatibility confirmation required") : "Not configured"}</p></article></section>
+        <section className="status-grid"><article><h3>Installation</h3><p>{installation.setup_complete ? "Setup saved" : "Setup incomplete"}</p></article><article><h3>Textures</h3><p>{textureStatus}</p></article><article><h3>Emulator</h3><p>{installation.bundled_emulator ? "Bundled Extended RAM" : installation.emulator ? (installation.high_memory_confirmed ? "Extended RAM confirmed by user" : "Compatibility confirmation required") : "Not configured"}</p></article></section>
         <section className="panel"><h2>Manage installation</h2><div className="actions"><button disabled={locked} onClick={() => { setStep(5); setScreen("setup"); }}>Emulator settings</button><button disabled={locked} onClick={() => { setStep(0); setScreen("setup"); }}>Storage settings</button><button disabled={locked} onClick={() => void task("Changing game ISO", async () => {
           const path = await open({ multiple: false, filters: [{ name: "Installed NEXT ISO", extensions: ["iso"] }] });
           if (typeof path === "string") await save({ ...installation, game_iso: path, game_version: "NEXT 27 (imported; version unverified)" });
@@ -152,7 +154,7 @@ export default function App() {
         {step === 3 && isoPanel}
         {step === 4 && texturesPanel}
         {step === 5 && emulatorPanel}
-        {step === 6 && <><p>Your original game and BIOS are never included in distribution packages. Complete the checklist below, then save setup.</p><ul><li>Game ISO: {installation.game_iso || "Missing"}</li><li>BIOS: {installation.bios || "Missing"}</li><li>Emulator: {installation.emulator || "Missing"}</li><li>Textures: {textureStatus}</li></ul><button className="primary" disabled={locked || !installation.game_iso || !installation.bios || !installation.emulator || !installation.high_memory_confirmed} onClick={() => void task("Finishing setup", async () => { await save({ ...installation, setup_complete: true }); setScreen("home"); })}>Finish setup & go home</button></>}
+        {step === 6 && <><p>Your original game and BIOS are never included in distribution packages. Complete the checklist below, then save setup.</p><ul><li>Game ISO: {installation.game_iso || "Missing"}</li><li>BIOS: {installation.bios || "Missing"}</li><li>Emulator: {installation.bundled_emulator ? "Bundled Extended RAM" : installation.emulator || "Missing"}</li><li>Textures: {textureStatus}</li></ul><button className="primary" disabled={locked || !installation.game_iso || !installation.bios || !installation.emulator || !installation.high_memory_confirmed} onClick={() => void task("Finishing setup", async () => { await save({ ...installation, setup_complete: true }); setScreen("home"); })}>Finish setup & go home</button></>}
         <div className="wizard-actions"><button disabled={locked || step === 0} onClick={() => setStep(step - 1)}>Back</button><button className="primary" disabled={locked || step === 6 || !installation.storage} onClick={() => void task("Saving setup", async () => { await save(); setStep(step + 1); })}>Save & continue</button></div>
       </section>}
       {screen === "iso" && <section className="panel"><h2>Rebuild or update game ISO</h2>{isoPanel}</section>}

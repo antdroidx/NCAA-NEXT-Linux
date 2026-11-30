@@ -5,7 +5,7 @@ import tempfile
 import zipfile
 import re
 root = Path("src-tauri/resources/iso-builder").resolve()
-cli = [str(root / "lib/runtime/bin/java"), "-Djava.awt.headless=true", "-jar", str(root / "lib/app/PS2-ISO-Builder-0.4.0.jar")]
+cli = [str(root / "bin/PS2-ISO-Builder")]
 def run(*args, ok=True):
     p = subprocess.run(cli + list(map(str, args)), capture_output=True, text=True)
     assert (p.returncode == 0) == ok, (p.stdout, p.stderr)
