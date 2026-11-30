@@ -83,9 +83,8 @@ jobs:
           grep -hE '^deb ' /etc/apt/sources.list /etc/apt/sources.list.d/*.list | sed 's/^deb /deb-src /' | sort -u | sudo tee /etc/apt/sources.list.d/next-corresponding-source.list
           sudo apt-get update
           mkdir -p .build/corresponding-source
-          cd .build/corresponding-source
-          while IFS= read -r package; do apt-get source --download-only "$package"; done < ../git-source-packages.txt
-          cp ../iso-builder-source.tar.gz .
+          python3 scripts/download-sources.py .build/git-source-packages.txt .build/corresponding-source
+          cp .build/iso-builder-source.tar.gz .build/corresponding-source/
       - name: Upload candidate
         uses: actions/upload-artifact@v4
         with:
