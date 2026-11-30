@@ -115,7 +115,7 @@ export default function App() {
     })}>Import PCSX2.ini / controller mappings</button>
     <button disabled={locked || (!installation.emulator && !installation.bundled_emulator) || !installation.storage} onClick={() => void task("PCSX2 settings open — close PCSX2 to return", () => launch(true))}>Open emulator settings & configure controller</button></div>
     <p>{installation.bios ? `BIOS imported: ${installation.bios}` : "Import an extracted BIOS ROM that you own. ZIP archives must be extracted first."}</p>
-    <p>In PCSX2 Settings → Controllers, select SDL and use Automatic Mapping for the Steam Deck controller. Imported mappings are retained. Steam’s Gamepad layout exposes the Deck controls in Gaming Mode.</p>
+    <p>Fresh profiles include Steam Deck bindings for SDL controller 0. View + Menu opens the pause menu. In PCSX2 Settings → Controllers you can customize mappings or map another controller. Imported mappings are retained. Steam’s Gamepad layout exposes the Deck controls in Gaming Mode.</p>
   </>;
   const texturesPanel = <>
     <p>The original Texture Downloader v2 handles installation, incremental updates, verification, retries and custom texture preservation. The selected directory is automatically shared with the isolated emulator profile.</p>
@@ -154,7 +154,7 @@ export default function App() {
         {step === 3 && isoPanel}
         {step === 4 && texturesPanel}
         {step === 5 && emulatorPanel}
-        {step === 6 && <><p>Your original game and BIOS are never included in distribution packages. Complete the checklist below, then save setup.</p><ul><li>Game ISO: {installation.game_iso || "Missing"}</li><li>BIOS: {installation.bios || "Missing"}</li><li>Emulator: {installation.bundled_emulator ? "Bundled Extended RAM" : installation.emulator || "Missing"}</li><li>Textures: {textureStatus}</li></ul><button className="primary" disabled={locked || !installation.game_iso || !installation.bios || !installation.emulator || !installation.high_memory_confirmed} onClick={() => void task("Finishing setup", async () => { await save({ ...installation, setup_complete: true }); setScreen("home"); })}>Finish setup & go home</button></>}
+        {step === 6 && <><p>Your original game and BIOS are never included in distribution packages. Complete the checklist below, then save setup.</p><ul><li>Game ISO: {installation.game_iso || "Missing"}</li><li>BIOS: {installation.bios || "Missing"}</li><li>Emulator: {installation.bundled_emulator ? "Bundled Extended RAM" : installation.emulator || "Missing"}</li><li>Textures: {textureStatus}</li></ul><button className="primary" disabled={locked || !installation.game_iso || !installation.bios || (!installation.emulator && !installation.bundled_emulator) || !installation.high_memory_confirmed} onClick={() => void task("Finishing setup", async () => { await save({ ...installation, setup_complete: true }); setScreen("home"); })}>Finish setup & go home</button></>}
         <div className="wizard-actions"><button disabled={locked || step === 0} onClick={() => setStep(step - 1)}>Back</button><button className="primary" disabled={locked || step === 6 || !installation.storage} onClick={() => void task("Saving setup", async () => { await save(); setStep(step + 1); })}>Save & continue</button></div>
       </section>}
       {screen === "iso" && <section className="panel"><h2>Rebuild or update game ISO</h2>{isoPanel}</section>}

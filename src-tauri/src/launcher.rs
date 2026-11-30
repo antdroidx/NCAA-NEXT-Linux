@@ -241,6 +241,18 @@ fn prepare_profile(i: &Installation) -> Result<PathBuf, String> {
     fs::write(&ini, text).map_err(err)?;
     Ok(root)
 }
+fn deck_controller_defaults(text: &str) -> String {
+    let mut text = set_ini(text, "InputSources", "SDL", "true");
+    text = set_ini(&text, "Pad1", "Type", "DualShock2");
+    for (key, binding) in [("Cross", "A"), ("Circle", "B"), ("Square", "X"), ("Triangle", "Y"),
+        ("Up", "DPadUp"), ("Down", "DPadDown"), ("Left", "DPadLeft"), ("Right", "DPadRight"),
+        ("Select", "Back"), ("Start", "Start"), ("L1", "LeftShoulder"), ("R1", "RightShoulder"),
+        ("L2", "+LeftTrigger"), ("R2", "+RightTrigger"), ("L3", "LeftStick"), ("R3", "RightStick"),
+        ("LUp", "-LeftY"), ("LDown", "+LeftY"), ("LLeft", "-LeftX"), ("LRight", "+LeftX"),
+        ("RUp", "-RightY"), ("RDown", "+RightY"), ("RLeft", "-RightX"), ("RRight", "+RightX"),
+    ] { text = set_ini(&text, "Pad1", key, &format!("SDL-0/{binding}")); }
+    set_ini(&text, "Hotkeys", "OpenPauseMenu", "SDL-0/Back & SDL-0/Start")
+}
 #[tauri::command]
 pub fn import_profile(app: AppHandle, source: String) -> Result<(), String> {
     let i = load_installation(app)?;
@@ -295,6 +307,9 @@ pub async fn launch_emulator(app: AppHandle, settings: bool) -> Result<(), Strin
         let status = init.env("XDG_CONFIG_HOME", Path::new(&i.storage).join("emulator"))
             .arg("-testconfig").status().await.map_err(err)?;
         if !status.success() || !ini.exists() { return Err("PCSX2 could not initialize the isolated profile. Check this build's Linux dependencies.".into()); }
+        let text = fs::read_to_string(&ini).map_err(err)?;
+        // Only new profiles receive defaults. Never replace imported/custom bindings.
+        fs::write(&ini, deck_controller_defaults(&text)).map_err(err)?;
     }
     let profile = {
         let _lock = LAUNCHER_IO.lock().map_err(err)?;
@@ -351,5 +366,12 @@ mod tests {
         assert!(!text.contains("/existing/emudeck/memcards"));
         assert!(root.join("emulator/PCSX2/memcards").is_dir());
         fs::remove_dir_all(root).unwrap();
+    }
+    #[test] fn deck_default_binding_names_match_sdl_profile_format() {
+        let text = deck_controller_defaults("[UI]\nSettingsVersion = 1\n");
+        assert!(text.contains("Cross = SDL-0/A"));
+        assert!(text.contains("LUp = SDL-0/-LeftY"));
+        assert!(text.contains("R2 = SDL-0/+RightTrigger"));
+        assert!(text.contains("SDL = true"));
     }
 }

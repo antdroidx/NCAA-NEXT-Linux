@@ -18,10 +18,15 @@ source packages accompany the candidate as a separate CI source artifact.
 Git is GPL-2.0; library terms are retained individually. Java runtime legal
 files are retained in resources/iso-builder/lib/runtime/legal.
 
-PCSX2 is neither bundled nor modified. Users select an existing Linux x86-64
-Extended RAM build from JDHalfrack's ncaa-next-highmem-fix branch:
+PCSX2 is bundled as the unmodified Linux artifact from JDHalfrack/pcsx2
+workflow 46415795742, commit b0a46924377f444300e72d46459a22ef440f695d
+(ncaa-next-highmem-fix). SHA-256 of the original AppImage:
+3baf777b76b03356d565fc6bf92fc6e6479110d265b9cee8b6360772d0a4c4bf.
 https://github.com/JDHalfrack/pcsx2/tree/ncaa-next-highmem-fix
-Filename detection does not establish binary authenticity or high-memory support.
+GPLv3/LGPLv3 license texts are retained in resources/notices. Exact source
+and recursive submodules accompany CI artifacts; the dependency build recipe
+identifies external dependency sources. Existing builds may also be selected;
+filename detection does not prove their provenance or high-memory capability.
 
 React (MIT), Tauri (MIT/Apache-2.0) and other dependencies retain upstream
 terms. Lockfiles identify build dependencies. No game ISO, PS2 BIOS or texture

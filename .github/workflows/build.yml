@@ -5,7 +5,8 @@ on:
   pull_request:
   workflow_dispatch:
 permissions:
-  contents: read
+  # Required while the verified upstream component is staged as a draft release.
+  contents: write
 jobs:
   linux:
     runs-on: ubuntu-22.04
@@ -42,6 +43,8 @@ jobs:
           head -n 70 src-tauri/resources/pcsx2/AppRun || true
       - name: Test real bundled ISO Builder
         run: python3 scripts/test-builder.py
+      - name: Prepare corresponding high-memory emulator source (no rebuild)
+        run: bash scripts/emulator-sources.sh
       - name: Rust tests (upstream downloader and launcher)
         run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Build AppImage
@@ -63,6 +66,7 @@ jobs:
       - name: Download corresponding bundled Git/library source packages
         run: |
           sudo sed -i 's/^# deb-src /deb-src /' /etc/apt/sources.list
+          grep -hE '^deb ' /etc/apt/sources.list /etc/apt/sources.list.d/*.list | sed 's/^deb /deb-src /' | sort -u | sudo tee /etc/apt/sources.list.d/next-corresponding-source.list
           sudo apt-get update
           mkdir -p .build/corresponding-source
           cd .build/corresponding-source

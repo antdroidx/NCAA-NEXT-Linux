@@ -1,8 +1,8 @@
 import { test, expect, Page } from "@playwright/test";
 
-async function mockNative(page: Page, returning = false) {
-  await page.addInitScript(({ returning }) => {
-    let installation = { storage: returning ? "/home/deck/NEXT 27" : "", original: "", installer: "", game_iso: returning ? "/home/deck/NEXT 27/isos/game.iso" : "", game_version: "NEXT 27 v17.2", emulator: returning ? "/home/deck/Applications/pcsx2-highmem.AppImage" : "", high_memory_confirmed: returning, bios: returning ? "/home/deck/NEXT 27/bios/rom.bin" : "", textures: returning ? "/home/deck/NEXT 27/textures" : "", setup_complete: returning };
+async function mockNative(page: Page, returning = false, bundled = false) {
+  await page.addInitScript(({ returning, bundled }) => {
+    let installation = { storage: returning ? "/home/deck/NEXT 27" : "", original: "", installer: "", game_iso: returning ? "/home/deck/NEXT 27/isos/game.iso" : "", game_version: "NEXT 27 v17.2", emulator: returning && !bundled ? "/home/deck/Applications/pcsx2-highmem.AppImage" : "", bundled_emulator: bundled, high_memory_confirmed: returning, bios: returning ? "/home/deck/NEXT 27/bios/rom.bin" : "", textures: returning ? "/home/deck/NEXT 27/textures" : "", setup_complete: returning };
     const calls: string[] = [];
     Object.assign(window, { __testCalls: calls, __TAURI_INTERNALS__: {
       transformCallback: () => 1,
@@ -29,7 +29,7 @@ async function mockNative(page: Page, returning = false) {
         return null;
       },
     } });
-  }, { returning });
+  }, { returning, bundled });
 }
 
 test("new installation persists storage, reviews a package and registers its built ISO", async ({ page }) => {
@@ -74,4 +74,19 @@ test("changing reviewed input invalidates approval", async ({ page }) => {
   await expect(build).toBeEnabled();
   await page.getByLabel("NEXT 27 installation ZIP", { exact: true }).fill("/games/different.zip");
   await expect(build).toBeDisabled();
+});
+
+test("bundled emulator remains playable without a stored mount path", async ({ page }) => {
+  await mockNative(page, true, true); await page.goto("/");
+  await expect(page.getByText("Bundled Extended RAM", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "▶ Play NCAA NEXT 27", exact: true })).toBeEnabled();
+});
+
+test("bundled setup can finish without browsing for an emulator", async ({ page }) => {
+  await mockNative(page, true, true); await page.goto("/");
+  await page.getByRole("button", { name: "Setup & storage", exact: true }).click();
+  await page.getByRole("button", { name: "7. Play", exact: true }).click();
+  const finish = page.getByRole("button", { name: "Finish setup & go home", exact: true });
+  await expect(finish).toBeEnabled(); await finish.click();
+  await expect(page.getByRole("button", { name: "▶ Play NCAA NEXT 27", exact: true })).toBeVisible();
 });

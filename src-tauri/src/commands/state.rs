@@ -4,7 +4,9 @@ use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 static SESSION_TOKEN: Mutex<Option<String>> = Mutex::new(None);
+static TOKEN_OVERRIDDEN: AtomicBool = AtomicBool::new(false);
 fn token_entry() -> Result<keyring::Entry, String> {
     keyring::Entry::new("com.ncaanext.launcher", "github-token").map_err(|e| e.to_string())
 }
@@ -62,8 +64,10 @@ pub fn load_state(app: AppHandle) -> Result<AppState, String> {
         *SESSION_TOKEN.lock().map_err(|e| e.to_string())? = Some(legacy);
         save_state(app.clone(), state.clone())?;
     }
-    state.github_token = SESSION_TOKEN.lock().map_err(|e| e.to_string())?.clone()
-        .or_else(|| token_entry().ok().and_then(|e| e.get_password().ok()));
+    let session = SESSION_TOKEN.lock().map_err(|e| e.to_string())?.clone();
+    state.github_token = if TOKEN_OVERRIDDEN.load(Ordering::SeqCst) { session } else {
+        session.or_else(|| token_entry().ok().and_then(|e| e.get_password().ok()))
+    };
     Ok(state)
 }
 
@@ -121,6 +125,7 @@ pub fn set_initial_setup_done(app: AppHandle, done: bool) -> Result<(), String> 
 /// Set the GitHub API token
 #[tauri::command]
 pub fn set_github_token(app: AppHandle, token: String) -> Result<(), String> {
+    TOKEN_OVERRIDDEN.store(true, Ordering::SeqCst);
     *SESSION_TOKEN.lock().map_err(|e| e.to_string())? = if token.is_empty() { None } else { Some(token.clone()) };
     if let Ok(entry) = token_entry() {
         if token.is_empty() { let _ = entry.delete_credential(); }

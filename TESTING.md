@@ -9,7 +9,7 @@ Deck model, SteamOS version, Desktop/Gaming Mode and storage type for every repo
 - Your original NCAA Football 06 ISO, or an already built NEXT 27 ISO.
 - A supported NEXT 27 installer ZIP if building. Source code ZIPs are not installers.
 - Your legally obtained, extracted PS2 BIOS ROM (4 or 8 MiB, not a ZIP).
-- Existing Linux x86-64 PCSX2 from JDHalfrack's ncaa-next-highmem-fix branch.
+- Extended RAM PCSX2 is bundled; an existing compatible build is optional.
 - Space for the new ISO plus safety margin, textures and saves; network for textures.
 
 ## Normal path — no terminal required
@@ -19,8 +19,9 @@ Deck model, SteamOS version, Desktop/Gaming Mode and storage type for every repo
 3. Select original ISO and NEXT installation ZIP. Validate/review; inspect plan;
    approve and create. Confirm a new ISO registers automatically.
 4. Install textures; verify SLUS-21214 lands under the selected texture root.
-5. Select compatible PCSX2, confirm provenance, import BIOS. Open Emulator Settings,
-   select SDL and automatically map the Deck controller. Close PCSX2 to return.
+5. Keep the bundled Extended RAM emulator selected and import your BIOS. Fresh
+   profiles bind the first SDL controller. View + Menu opens the emulator pause
+   menu. Open Emulator Settings to customize mappings, then close PCSX2 to return.
 6. Finish setup and Play. Confirm textures appear and gameplay reaches a match.
    Save, exit, relaunch and verify save/controller/graphics settings persist.
 7. Close/reopen launcher: home appears; no repeated setup. Update textures.

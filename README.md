@@ -1,7 +1,7 @@
 # NCAA NEXT 27 — Linux / Steam Deck launcher
 
 Test candidate integrating the existing Texture Downloader v2, PS2 ISO Builder
-and an existing PCSX2 Extended RAM build. No emulator core changes.
+and a pinned, unmodified prebuilt PCSX2 Extended RAM Linux build. No emulator core changes.
 
 ## Install and play
 
@@ -15,15 +15,17 @@ approve it and build a new ISO. Your original remains unchanged. Existing NEXT
 ISOs can be imported instead. The builder is bundled with its Java runtime.
 
 Install or import textures using the embedded upstream downloader. Git is bundled.
-Select your existing Linux x86-64 NCAA NEXT Extended RAM PCSX2 binary/AppImage and
-import an extracted BIOS ROM you own. Confirm the build's provenance yourself:
-filename matching does not prove Extended RAM capability. Configure controllers
-in Emulator Settings or import an existing PCSX2.ini before opening the profile.
+The matching PCSX2 Extended RAM build is included and selected automatically.
+Import an extracted BIOS ROM you own. Fresh profiles include SDL controller 0
+bindings for the Deck (View + Menu opens the pause menu). You can select an existing
+compatible emulator or import an existing PCSX2.ini before opening the profile.
+Imported and subsequently customized controller mappings are retained.
 Finish setup, then use Play. Exit PCSX2 to return to the launcher.
 
-The specified PCSX2 branch currently has no published release assets. This
-candidate supports detecting/configuring an existing compatible build. It does
-not download or rebuild an ordinary PCSX2 release as a substitute.
+The bundled PCSX2 binary is the unchanged artifact from upstream Linux workflow
+46415795742 at commit b0a46924377f444300e72d46459a22ef440f695d. Its SHA-256 is
+verified during packaging. It is not rebuilt or modified. The corresponding
+source (including submodules) accompanies the candidate.
 
 ## Persistent data
 
@@ -36,8 +38,8 @@ keys are updated. Changing storage does not move or delete existing data.
 
 Texture repository rules, sparse checkout, GitHub Compare updates, hash sync,
 retry/resume, user-customs and dash-disabled behavior come from upstream.
-Cancellation is cooperative; Git jobs receive SIGTERM. An in-flight HTTP request
-can finish before cancellation is observed. Retry/verify after interruption.
+Cancellation is cooperative; Git jobs receive SIGTERM. HTTP transfers and retry waits observe cancellation. Repository metadata
+requests can take until their configured timeout to return. Retry/verify after interruption.
 Full sync retains upstream analysis/warnings before destructive changes.
 
 GitHub tokens use the desktop Secret Service when available; otherwise they are
@@ -46,7 +48,7 @@ token after reopening if no credential service is available in Gaming Mode.
 
 ## Development
 
-On Ubuntu 22.04 x86-64 with Tauri 2 dependencies: `npm ci`,
+On Ubuntu 22.04 x86-64 with Tauri 2 dependencies and GitHub access to staged components: `npm ci`,
 `bash scripts/prepare-linux.sh`, `npm run tauri -- dev`.
 Release CI builds and smoke-tests an AppImage, runs Rust tests and invokes the
 actual bundled builder with synthetic data. It uploads the AppImage, checksums,
