@@ -33,9 +33,7 @@ pub fn cleanup_processes() {
             #[cfg(not(target_os = "windows"))]
             {
                 // On Unix, kill the process group
-                let _ = Command::new("kill")
-                    .args(["-9", &pid.to_string()])
-                    .output();
+                unsafe { libc::kill(-(*pid as i32), libc::SIGTERM); }
             }
         }
     }
@@ -53,6 +51,9 @@ pub struct ProgressPayload {
 /// On Windows ARM, require system git
 /// On macOS, use system git
 fn get_git_path() -> Result<String, String> {
+    if let Some(path) = std::env::var_os("NCAA_NEXT_GIT") {
+        if std::path::Path::new(&path).is_file() { return Ok(path.to_string_lossy().into()); }
+    }
     #[cfg(target_os = "windows")]
     {
         let is_arm = cfg!(target_arch = "aarch64");
@@ -301,9 +302,12 @@ fn run_git_with_pty(
     detect_stages: bool,
     percent_range: Option<(u32, u32)>,
 ) -> Result<(bool, String), String> {
+    crate::cancellation::check()?;
     // `script` sends everything (including git's stderr) to its stdout
+    use std::os::unix::process::CommandExt;
     let (mut cmd, via_pty) = match pty_command(git_path, args)
         .current_dir(working_dir)
+        .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -314,6 +318,7 @@ fn run_git_with_pty(
             let child = Command::new(git_path)
                 .args(args)
                 .current_dir(working_dir)
+                .process_group(0)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::piped())
@@ -324,6 +329,7 @@ fn run_git_with_pty(
         Err(e) => return Err(format!("Failed to start command: {}", e)),
     };
 
+    if let Ok(mut pids) = RUNNING_PIDS.lock() { pids.push(cmd.id()); }
     // Collect recent output for error reporting
     let recent_lines = Arc::new(Mutex::new(Vec::<String>::new()));
 
@@ -340,6 +346,8 @@ fn run_git_with_pty(
         .wait()
         .map_err(|e| format!("Command failed: {}", e))?;
 
+    if let Ok(mut pids) = RUNNING_PIDS.lock() { pids.retain(|pid| *pid != cmd.id()); }
+    crate::cancellation::check()?;
     // Get recent output for error message
     let error_context = recent_lines.lock()
         .map(|lines| lines.join("\n"))
@@ -722,6 +730,7 @@ fn run_git_with_retries(
 
     let mut attempt = 0;
     loop {
+        crate::cancellation::check()?;
         clear_stale_git_files(repo);
         let (success, output) = run_git_with_pty(
             git_path,
@@ -751,7 +760,10 @@ fn run_git_with_retries(
             ),
             None,
         );
-        std::thread::sleep(Duration::from_secs(delay));
+        for _ in 0..delay * 10 {
+            crate::cancellation::check()?;
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 }
 
@@ -793,6 +805,10 @@ fn interrupted_message(parts_done: usize, total_parts: usize, output: &str) -> S
 #[tauri::command]
 /// Returns the SHA of the installed commit
 pub async fn start_installation(textures_dir: String, window: Window) -> Result<String, String> {
+    crate::cancellation::reset();
+    tokio::task::spawn_blocking(move || install_blocking(textures_dir, window)).await.map_err(|e| e.to_string())?
+}
+fn install_blocking(textures_dir: String, window: Window) -> Result<String, String> {
     let git_path = get_git_path()?;
     let textures_path = PathBuf::from(&textures_dir);
     let temp_path = textures_path.join(TEMP_DIR_NAME);
@@ -858,6 +874,7 @@ pub async fn start_installation(textures_dir: String, window: Window) -> Result<
     );
 
     for (index, chunk) in chunks.iter().enumerate() {
+        crate::cancellation::check()?;
         let lo = (done_blobs * 100 / total_blobs) as u32;
         let hi = ((done_blobs + chunk.blobs) * 100 / total_blobs) as u32;
         let part = format!("part {} of {}", index + 1, total_parts);
@@ -890,6 +907,7 @@ pub async fn start_installation(textures_dir: String, window: Window) -> Result<
     )
     .map_err(|output| interrupted_message(total_parts, total_parts, &output))?;
 
+    crate::cancellation::check()?;
     // Stage 3: Move folder to final location
     let _ = window.emit(
         "install-progress",

@@ -16,6 +16,7 @@ interface ProgressPayload {
 type InstallStatus = "idle" | "installing" | "complete" | "error";
 
 interface InstallTabProps {
+  onBusyChange: (busy: boolean) => void;
   texturesDir: string;
   setTexturesDir: (dir: string) => void;
   gitAvailable: boolean | null;
@@ -24,6 +25,7 @@ interface InstallTabProps {
 }
 
 function InstallTab({
+  onBusyChange,
   texturesDir,
   setTexturesDir,
   gitAvailable,
@@ -127,6 +129,7 @@ function InstallTab({
   };
 
   const isInstalling = installStatus === "installing";
+  useEffect(() => { onBusyChange(isInstalling); return () => onBusyChange(false); }, [isInstalling, onBusyChange]);
 
   return (
     <>
@@ -151,6 +154,7 @@ function InstallTab({
           isInstalling={isInstalling}
         />
 
+        {isInstalling ? <button type="button" onClick={() => void invoke("cancel_textures")}>Cancel texture operation</button> : null}
         {/* Error message */}
         {errorMessage && (
           <div className="p-3 bg-red-900/30 border border-red-800 rounded text-red-300 text-sm">

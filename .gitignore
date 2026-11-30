@@ -98,3 +98,9 @@ bower_components
 .env.local
 .env.production
 .env.staging
+
+# Generated integration bundles
+/src-tauri/resources/
+/squashfs-root/
+/playwright-report/
+/test-results/

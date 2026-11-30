@@ -1,5 +1,7 @@
 mod commands;
 mod config;
+mod launcher;
+mod cancellation;
 
 use commands::{
     backup_existing_folder, check_existing_folder, check_git_installed, cleanup_processes,
@@ -22,7 +24,24 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
+        .setup(|app| {
+            use tauri::Manager;
+            let git = app.path().resource_dir()?.join("resources/git/bin/git");
+            if git.is_file() { std::env::set_var("NCAA_NEXT_GIT", git); }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
+            cancellation::cancel_textures,
+            launcher::load_installation,
+            launcher::save_installation,
+            launcher::detect_emulators,
+            launcher::review_iso,
+            launcher::build_iso,
+            launcher::recover_iso,
+            launcher::cancel_iso_job,
+            launcher::import_bios,
+            launcher::import_profile,
+            launcher::launch_emulator,
             check_existing_folder,
             backup_existing_folder,
             delete_existing_folder,

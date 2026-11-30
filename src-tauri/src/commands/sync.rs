@@ -671,6 +671,7 @@ fn ensure_unprotected(slus_path: &Path, local_path: &Path) -> Result<(), String>
 /// Delete a synced file (after checking it isn't protected), then its
 /// parent folder if that is now empty
 fn remove_synced_file(slus_path: &Path, local_path: &Path) -> Result<(), String> {
+    crate::cancellation::check()?;
     ensure_unprotected(slus_path, local_path)?;
     fs::remove_file(local_path)
         .map_err(|e| format!("Failed to delete {}: {}", local_path.display(), e))?;
@@ -1135,6 +1136,7 @@ async fn run_full_sync(
     let mut deleted: u32 = 0;
 
     for (i, path) in files_to_delete.iter().enumerate() {
+        crate::cancellation::check()?;
         let _ = window.emit("sync-progress", SyncProgressPayload {
             stage: "deleting".to_string(),
             message: format!("Deleting: {}", path),
@@ -1172,6 +1174,7 @@ pub async fn run_verification_scan(
     github_token: Option<String>,
     window: Window,
 ) -> Result<VerificationResult, String> {
+    crate::cancellation::reset();
     let textures_path = PathBuf::from(&textures_dir);
 
     let _ = window.emit("sync-progress", SyncProgressPayload {
@@ -1314,6 +1317,7 @@ pub async fn apply_verification_fixes(
     github_token: Option<String>,
     window: Window,
 ) -> Result<(u32, u32), String> {
+    crate::cancellation::reset();
     // Idle sleep drops the connection mid-download
     let _awake = KeepAwake::new("Syncing textures");
 
@@ -1361,6 +1365,7 @@ pub async fn apply_verification_fixes(
     if !files_to_delete.is_empty() {
         let total = files_to_delete.len() as u32;
         for (i, path) in files_to_delete.iter().enumerate() {
+        crate::cancellation::check()?;
             let _ = window.emit("sync-progress", SyncProgressPayload {
                 stage: "verifying".to_string(),
                 message: format!("Deleting: {}", path),
@@ -1411,6 +1416,7 @@ pub async fn run_sync(
     full_sync: bool,
     window: Window,
 ) -> Result<SyncResult, String> {
+    crate::cancellation::reset();
     // Idle sleep drops the connection mid-download
     let _awake = KeepAwake::new("Syncing textures");
 
@@ -1482,6 +1488,7 @@ pub async fn check_sync_status(
     last_sync_commit: Option<String>,
     github_token: Option<String>,
 ) -> Result<SyncStatusResult, String> {
+    crate::cancellation::reset();
     // Get latest commit details
     let (latest_sha, latest_date) = get_commit_details_with_token("main", &github_token).await?;
 
@@ -1513,6 +1520,7 @@ pub async fn run_quick_count_check(
     github_token: Option<String>,
     window: Window,
 ) -> Result<QuickCheckResult, String> {
+    crate::cancellation::reset();
     let textures_path = PathBuf::from(&textures_dir);
 
     let _ = window.emit("sync-progress", SyncProgressPayload {
@@ -1559,6 +1567,7 @@ pub async fn analyze_full_sync(
     github_token: Option<String>,
     window: Window,
 ) -> Result<SyncAnalysis, String> {
+    crate::cancellation::reset();
     // Idle sleep drops the connection mid-download
     let _awake = KeepAwake::new("Syncing textures");
 
@@ -1719,6 +1728,7 @@ pub async fn execute_analyzed_sync(
     github_token: Option<String>,
     window: Window,
 ) -> Result<SyncResult, String> {
+    crate::cancellation::reset();
     // Idle sleep drops the connection mid-download
     let _awake = KeepAwake::new("Syncing textures");
 
@@ -1768,6 +1778,7 @@ pub async fn execute_analyzed_sync(
     let mut deleted: u32 = 0;
 
     for (i, path) in files_to_delete.iter().enumerate() {
+        crate::cancellation::check()?;
         let _ = window.emit("sync-progress", SyncProgressPayload {
             stage: "deleting".to_string(),
             message: format!("Deleting: {}", path),

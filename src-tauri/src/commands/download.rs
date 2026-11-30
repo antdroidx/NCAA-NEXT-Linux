@@ -37,6 +37,7 @@ async fn download_file(
 ) -> Result<(), String> {
     let mut attempt = 0;
     loop {
+        crate::cancellation::check()?;
         match download_file_once(client, relative_path, dest_path, token).await {
             Ok(()) => return Ok(()),
             Err((message, retryable)) => match DOWNLOAD_RETRY_DELAYS_SECS.get(attempt) {
@@ -93,6 +94,7 @@ async fn download_file_once(
             .map_err(|e| (format!("Failed to create directory: {}", e), false))?;
     }
 
+    crate::cancellation::check().map_err(|e| (e, false))?;
     fs::write(dest_path, &bytes)
         .map_err(|e| (format!("Failed to write file: {}", e), false))?;
 
@@ -195,6 +197,7 @@ pub(crate) async fn download_files(
             return Err(format!("Refusing to write protected path: {}", job.path));
         }
 
+        crate::cancellation::check()?;
         let first = &group[0];
         download_file(client, &first.path, &first.dest, token).await?;
 

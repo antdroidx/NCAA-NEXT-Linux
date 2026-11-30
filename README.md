@@ -1,197 +1,63 @@
-# NCAA NEXT Mod Textures Installer/Updater Tool 
-
-This is a companion app for the [NCAA NEXT](https://www.ncaanext.com) mod that installs and updates the required textures pack.
-
-## Table of Contents
-- [Features](#features)
-  - [Mod Installer](#introduction--installer)
-  - [Mod Updater](#introduction--updater)
-  - [Post-Sync Verification](#introduction--verification)
-- [Handling User-Custom Textures](#custom-textures)
-- [Installation](#installation)
-  - [Windows](#installation--windows)
-  - [macOS](#installation--macos)
-  - [Linux](#installation--linux)
-- [Uninstalling](#uninstalling)
-- [Using the App](#usage)
-  - [First Time Setup](#usage--setup)
-  - [Updating and Syncing](#usage--sync)
-- [Uninstalling](#uninstalling)
-- [License](#license)
-
----
-
-## Features <a name="features">
-
-The NCAA NEXT mod requires a massive folder of replacement textures. This app helps manage the installation and upkeep of those textures. 
-
-### Mod Installer <a name="introduction--installer">
-
-The **First Time Setup** uses Git sparse checkout to efficiently download only the texture files you need (not the entire repository). This is faster and more reliable than downloading a massive zip file, which can fail or become corrupted. The installer automatically places textures in the correct location within your emulator's textures folder.
-
-<img src="assets/screenshot-install.jpg" alt="Screenshot of first time install screen." width="400">
-
-### Mod Updater <a name="introduction--updater">
-
-The **Sync** feature keeps your textures up-to-date with two modes:
-
-- **Download New Content** (Incremental Sync): Quickly grabs only the changes since your last sync. Uses the GitHub Compare API to identify new, modified, renamed, and deleted files.
-
-- **Full Sync**: Compares every local file against the repository using SHA hash verification. Use this occasionally or when experiencing texture issues.
-
-Both modes will:
-- Download new and modified files
-- Rename/move files that were reorganized
-- Delete files that were removed from the project
-- Preserve your disabled textures (dash-prefixed files)
-- Never touch your `user-customs` folder
-
-<img src="assets/screenshot-sync.jpg" alt="Screenshot of post-install sync screen." width="400">
-
-### Post-Sync Verification <a name="introduction--verification">
-
-After every sync, the app performs a quick file count verification to ensure your local installation matches the repository. If a mismatch is detected, you'll be prompted to run a Full Sync to resolve discrepancies.
-
-<img src="assets/screenshot-verification.jpg" alt="Screenshot of post-sync verification." width="400">
-
----
-
-## Handling User-Custom Textures <a name="custom-textures">
-
-This app is designed with texture customization in mind:
-
-### The `user-customs` Folder
-
-Put all of your custom textures in the `user-customs` folder (inside the `replacements` folder). **The app will never modify, update, or delete anything in this folder.** This is the safe place for your personal textures and DLC content.
-
-### Disabling Default Textures
-
-When using custom textures, you need to disable the mod's default texture so yours takes precedence. To do this:
-
-1. **Keep the default texture in place** (don't delete it)
-2. **Prepend the filename with a dash** (e.g., rename `3a30272f374c5d47.png` to `-3a30272f374c5d47.png`)
-
-The dash prefix "disables" the texture - the emulator ignores it, but the app still recognizes it. When the mod team updates that texture, **your disabled version will be updated too**, keeping you in sync without breaking your custom texture.
-
-**Important**: If you delete the default texture instead of disabling it, the sync will re-download it and potentially cause conflicts with your custom texture.
-
----
-
-## Installation <a name="installation"></a>
-
-### Windows <a name="installation--windows"></a>
-
-1. Download `windows-portable.zip` from the [latest release](../../releases/latest)
-2. Extract the zip file somewhere on your computer (e.g., `C:\Apps\` or your Desktop)
-3. Open the extracted folder and run the `.exe` file to launch the app
-
-**Note**: The app includes a bundled copy of Git (MinGit), so you don't need to install Git separately.
-
-#### Updating the App (Windows)
-
-1. Download the new `windows-portable.zip` from the latest release
-2. Extract and replace the existing app folder
-3. Your settings (including GitHub API token) are stored separately and will be preserved
-
-### macOS <a name="installation--macos"></a>
-
-1. Download the Mac installer file from the [latest release](../../releases/latest)
-2. Open the DMG and drag the app to your Applications folder
-3. On first launch, right-click the app and select "Open" to bypass Gatekeeper. In some cases you might need to go to Setting > Privacy & Security, scroll down, and allow the app to run in the Security settings section.
-
-#### Updating the App (macOS)
-
-Simply download the new `.dmg` and drag the app to your Applications folder, replacing the old version. Your settings are stored in your user Library folder and will be preserved.
-
-### Linux <a name="installation--linux"></a>
-
-Two formats are available from the [latest release](../../releases/latest):
-
-- **AppImage** (any distribution): download the `.AppImage` file, make it executable (`chmod +x *.AppImage`, or tick "Allow executing file as program" in its file properties) and run it.
-- **.deb** (Debian, Ubuntu, Mint, Pop!_OS): install with `sudo apt install ./<file>.deb`.
-
-Git must be installed. Most distributions include it; if not, install it with your package manager (for example `sudo apt install git`).
-
-#### Updating the App (Linux)
-
-Replace the AppImage with the new one, or install the new `.deb` over the old one. Your settings are stored in `~/.local/share` and will be preserved.
-
----
-
-## Using the App <a name="usage"></a>
-
-### First Time Textures Installation <a name="usage--setup">
-
-1. Select the **Install** tab
-2. Browse to your PCSX2 textures folder. You can find the exact path in PCSX2 (or AetherSX2) at Settings > Graphics > Texture Replacements.
-3. Click **Start Installation**
-4. Wait for the download to complete (this may take a while for large texture packs)
-
-The installer uses Git sparse checkout to efficiently download only the texture files. Progress is displayed in real-time.
-
-The download runs in parts. If your connection drops, the app retries the current part automatically. If it still can't finish, click **Start Installation** again: completed parts are kept and the download resumes where it left off.
-
-The app keeps your computer from going to sleep while installing or syncing. It can't stop sleep you ask for, so keep a laptop's lid open (and ideally plugged in) until it finishes.
-
-**Requirements for Mac Users Only**: Git must be installed. If you don't have it, install Xcode Command Line Tools by running in Terminal:
-```bash
-xcode-select --install
-```
-
-<img src="assets/screenshot-installdone.jpg" alt="Screenshot of installation complete screen." width="400">
-
-### Updating and Syncing <a name="usage--sync">
-
-1. Select the **Sync** tab
-2. Ensure your GitHub API Token is configured (instructions below)
-3. Choose your sync mode:
-   - **Download New Content**: Fast, only downloads changes since last sync (recommended for regular use)
-   - **Full Sync**: Compares all files, slower but thorough (use occasionally or when troubleshooting)
-4. Click **Run Sync**
-
-<img src="assets/screenshot-syncmodes.jpg" alt="Screenshot of sync mode options." width="400">
-
-**Warning Dialogs**: When running a Full Sync, if files will be replaced or deleted, you'll see a warning dialog listing the affected files. This gives you a chance to back up any custom textures to the `user-customs` folder before proceeding.
-
-<img src="assets/screenshot-warning.jpg" alt="Screenshot of file deletion warning." width="400">
-
-#### GitHub API Token (Required for Sync)
-
-A GitHub Personal Access Token is required for the sync features. Here's how to get one:
-
-1. Create a free Github account, if needed, and generate a "Fine-Grained" API token. Go to Settings > Developer Settings > Personal Access Tokens > Fine-Grained Tokens > [Generate New Token](https://github.com/settings/personal-access-tokens/new?name=Textures+Downloader&description=Token+for+syncing+textures&expires_in=365).
-2. Give it a name (e.g., "PS2 Mod Textures Downloader")
-3. Set expiration to 1 year (maximum)
-4. **No permissions are needed** - leave everything unchecked
-5. Click "Generate Token" and copy it
-6. Paste the token into the app's GitHub API Token field and click Save.
-
-<img src="assets/screenshot-apikey.jpg" alt="Screenshot of github api screen." width="400">
-
----
-
-## Uninstalling <a name="uninstalling"></a>
-
-#### Uninstalling (Windows)
-
-1. Delete the app folder you extracted
-2. To remove saved settings, delete `%LOCALAPPDATA%\com.ncaanext.textures-downloader` (paste this path
-  in File Explorer's address bar)
-
-#### Uninstalling (MacOS)
-
-1. Delete the app from Applications
-2. Delete `~/Library/Application Support/com.ncaanext.textures-downloader`
-
-#### Uninstalling (Linux)
-
-1. Delete the AppImage, or remove the `.deb` package with `sudo apt remove <package-name>`
-2. Delete `~/.local/share/com.ncaanext.textures-downloader`
-
----
-
-## License <a name="license">
-
-PS2 Textures Downloader © 2024-2026 by JD6-37 is licensed under [CC BY-NC 4.0](http://creativecommons.org/licenses/by-nc/4.0/)
-
-This license requires that reusers give credit to the creator. It allows reusers to distribute, remix, adapt, and build upon the material in any medium or format, for noncommercial purposes only.
+# NCAA NEXT 27 — Linux / Steam Deck launcher
+
+Test candidate integrating the existing Texture Downloader v2, PS2 ISO Builder
+and an existing PCSX2 Extended RAM build. No emulator core changes.
+
+## Install and play
+
+Download the Linux x86-64 AppImage from this repository's Actions artifacts or
+prereleases. In Desktop Mode, mark it executable in file Properties and open it.
+Add the same AppImage to Steam as a non-Steam game for Gaming Mode, without Proton.
+
+The wizard selects persistent SSD/microSD storage, your original NCAA Football 06
+ISO and compatible NEXT installation ZIP. Review the builder's change plan,
+approve it and build a new ISO. Your original remains unchanged. Existing NEXT
+ISOs can be imported instead. The builder is bundled with its Java runtime.
+
+Install or import textures using the embedded upstream downloader. Git is bundled.
+Select your existing Linux x86-64 NCAA NEXT Extended RAM PCSX2 binary/AppImage and
+import an extracted BIOS ROM you own. Confirm the build's provenance yourself:
+filename matching does not prove Extended RAM capability. Configure controllers
+in Emulator Settings or import an existing PCSX2.ini before opening the profile.
+Finish setup, then use Play. Exit PCSX2 to return to the launcher.
+
+The specified PCSX2 branch currently has no published release assets. This
+candidate supports detecting/configuring an existing compatible build. It does
+not download or rebuild an ordinary PCSX2 release as a substitute.
+
+## Persistent data
+
+App configuration: `$XDG_DATA_HOME/com.ncaanext.launcher` (Tauri platform default).
+Chosen storage holds `isos/`, `textures/`, `bios/`, `emulator/PCSX2/`. PCSX2 receives
+an isolated `XDG_CONFIG_HOME`; ordinary system and EmuDeck profiles are untouched.
+An adjacent portable.ini is rejected because it bypasses that isolation.
+Copied profiles retain renderer/controller options; explicit texture and BIOS
+keys are updated. Changing storage does not move or delete existing data.
+
+Texture repository rules, sparse checkout, GitHub Compare updates, hash sync,
+retry/resume, user-customs and dash-disabled behavior come from upstream.
+Cancellation is cooperative; Git jobs receive SIGTERM. An in-flight HTTP request
+can finish before cancellation is observed. Retry/verify after interruption.
+Full sync retains upstream analysis/warnings before destructive changes.
+
+GitHub tokens use the desktop Secret Service when available; otherwise they are
+kept in memory for this session. They are excluded from JSON state. Reenter the
+token after reopening if no credential service is available in Gaming Mode.
+
+## Development
+
+On Ubuntu 22.04 x86-64 with Tauri 2 dependencies: `npm ci`,
+`bash scripts/prepare-linux.sh`, `npm run tauri -- dev`.
+Release CI builds and smoke-tests an AppImage, runs Rust tests and invokes the
+actual bundled builder with synthetic data. It uploads the AppImage, checksums,
+test handoff and corresponding bundled component sources.
+
+Launcher version is independent of the downloader's upstream protocol version.
+The current integration retains downloader 2.0.3 compatibility.
+See [TESTING.md](TESTING.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md),
+and [README.upstream.md](README.upstream.md). The modified downloader remains
+CC BY-NC 4.0; GPL components are separate processes with their licenses/sources.
+
+Physical Steam Deck LCD/OLED, Gaming Mode and actual gameplay remain unverified
+until community testers report results. No original ISO, BIOS or textures are
+included in the downloadable application.

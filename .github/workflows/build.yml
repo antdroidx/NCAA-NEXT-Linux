@@ -1,82 +1,74 @@
-name: Build
-
+name: Linux AppImage
 on:
   push:
-    branches: [main]
+    branches: [main, linux-launcher]
   pull_request:
-    branches: [main]
   workflow_dispatch:
-
+permissions:
+  contents: read
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: macos-latest
-            args: --target universal-apple-darwin
-          - platform: windows-latest
-            args: ""
-          # Oldest supported Ubuntu, so the binaries run on older distros too
-          - platform: ubuntu-22.04
-            args: --bundles appimage,deb
-
-    runs-on: ${{ matrix.platform }}
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install dependencies (macOS)
-        if: matrix.platform == 'macos-latest'
-        run: |
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
-
-      - name: Install dependencies (Linux)
-        if: matrix.platform == 'ubuntu-22.04'
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf
-
-      - name: Install frontend dependencies
-        run: npm install
-
-      - name: Build Tauri app
-        uses: tauri-apps/tauri-action@v0
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libdbus-1-dev patchelf git xvfb
+      - run: npm ci
+      - run: npm run build
+      - name: Prepare bundled ISO Builder, Java and Git
+        run: bash scripts/prepare-linux.sh
+      - name: Test real bundled ISO Builder
+        run: python3 scripts/test-builder.py
+      - name: Rust tests (upstream downloader and launcher)
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Build AppImage
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          args: ${{ matrix.args }}
-
-      - name: Upload artifacts (macOS)
-        if: matrix.platform == 'macos-latest'
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          NO_STRIP: '1'
+        run: npm run tauri -- build --bundles appimage
+      - name: AppImage smoke test
+        run: |
+          image=$(find src-tauri/target/release/bundle/appimage -name '*.AppImage' -print -quit)
+          chmod +x "$image"
+          "$image" --appimage-extract >/dev/null
+          timeout 15s xvfb-run -a squashfs-root/AppRun > .build/appimage-smoke.log 2>&1 &
+          job=$!
+          sleep 10
+          kill -0 "$job"
+          wait "$job" || test "$?" = 124
+          find src-tauri/target/release/bundle/appimage -name '*.AppImage' -exec sha256sum {} \; > .build/SHA256SUMS.txt
+      - name: Download corresponding bundled Git/library source packages
+        run: |
+          sudo sed -i 's/^# deb-src /deb-src /' /etc/apt/sources.list
+          sudo apt-get update
+          mkdir -p .build/corresponding-source
+          cd .build/corresponding-source
+          while IFS= read -r package; do apt-get source --download-only "$package"; done < ../git-source-packages.txt
+          cp ../iso-builder-source.tar.gz .
+      - name: Upload candidate
         uses: actions/upload-artifact@v4
         with:
-          name: macos-build
-          path: |
-            src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
-            src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app
-
-      - name: Upload artifacts (Windows Portable)
-        if: matrix.platform == 'windows-latest'
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-portable
-          path: |
-            src-tauri/target/release/*.exe
-            src-tauri/target/release/resources/
-
-      - name: Upload artifacts (Linux)
-        if: matrix.platform == 'ubuntu-22.04'
-        uses: actions/upload-artifact@v4
-        with:
-          name: linux-build
+          name: NCAA-NEXT-27-Linux-x86_64-candidate
+          if-no-files-found: error
           path: |
             src-tauri/target/release/bundle/appimage/*.AppImage
-            src-tauri/target/release/bundle/deb/*.deb
+            .build/SHA256SUMS.txt
+            .build/appimage-smoke.log
+            TESTING.md
+            THIRD_PARTY_NOTICES.md
+      - name: Upload corresponding sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundled-component-corresponding-source
+          path: .build/corresponding-source/

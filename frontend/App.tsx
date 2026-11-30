@@ -1,383 +1,164 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import Header from "./components/Header";
-import TabButton from "./components/TabButton";
-import InstallTab from "./components/InstallTab";
-import SyncTab from "./components/SyncTab";
-import SyncDisclaimerDialog from "./components/SyncDisclaimerDialog";
-import AppOutdatedModal from "./components/AppOutdatedModal";
-import FetchErrorModal from "./components/FetchErrorModal";
+import { listen } from "@tauri-apps/api/event";
+import { open, confirm } from "@tauri-apps/plugin-dialog";
+import TextureManager from "./TextureManager";
+import { useController } from "./useController";
 
-interface AppState {
-  textures_path: string | null;
-  initial_setup_done: boolean;
-  last_sync_commit: string | null;
-  last_sync_timestamp: string | null;
-  github_token: string | null;
-  sync_disclaimer_acknowledged: boolean;
+interface Installation {
+  storage: string; original: string; installer: string; game_iso: string;
+  game_version: string; emulator: string; high_memory_confirmed: boolean;
+  bios: string; textures: string; setup_complete: boolean;
 }
+const empty: Installation = { storage: "", original: "", installer: "", game_iso: "", game_version: "", emulator: "", high_memory_confirmed: false, bios: "", textures: "", setup_complete: false };
+type Screen = "home" | "setup" | "iso" | "textures" | "help";
+const steps = ["Storage", "Original ISO", "NEXT package", "Create ISO", "Textures", "Emulator & BIOS", "Play"];
 
-interface InstallerData {
-  min_download_app_version: string;
-  total_size: string;
-  downloader_app_url: string;
-}
+export default function App() {
+  const [installation, setInstallation] = useState<Installation>(empty);
+  const [screen, setScreen] = useState<Screen>("home");
+  const [step, setStep] = useState(0);
+  const [busy, setBusy] = useState("");
+  const [textureBusy, setTextureBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [output, setOutput] = useState<string[]>([]);
+  const [review, setReview] = useState("");
+  const [approval, setApproval] = useState("");
+  const [candidates, setCandidates] = useState<string[]>([]);
+  const [textureStatus, setTextureStatus] = useState("Not checked");
+  const [loaded, setLoaded] = useState(false);
+  const locked = !!busy || textureBusy;
+  useController();
 
-interface InstallerDataResult {
-  data: InstallerData | null;
-  error: string | null;
-}
-
-type Tab = "install" | "sync";
-
-function App() {
-  const [texturesDir, setTexturesDir] = useState("");
-  const [gitAvailable, setGitAvailable] = useState<boolean | null>(null);
-  const [gitError, setGitError] = useState("");
-  const [activeTab, setActiveTab] = useState<Tab>("install");
-  const [initialSetupDone, setInitialSetupDone] = useState(false);
-  const [lastSyncCommit, setLastSyncCommit] = useState<string | null>(null);
-  const [lastSyncTimestamp, setLastSyncTimestamp] = useState<string | null>(null);
-  const [githubToken, setGithubToken] = useState<string | null>(null);
-  const [syncDisclaimerAcknowledged, setSyncDisclaimerAcknowledged] = useState(false);
-  const [showSyncDisclaimer, setShowSyncDisclaimer] = useState(false);
-  const [stateLoaded, setStateLoaded] = useState(false);
-
-  // App version and installer data
-  const [appVersion, setAppVersion] = useState<string | null>(null);
-  const [installerData, setInstallerData] = useState<InstallerData | null>(null);
-  const [installerDataError, setInstallerDataError] = useState<string | null>(null);
-  const [isAppOutdated, setIsAppOutdated] = useState(false);
-  const [requiredVersion, setRequiredVersion] = useState<string>("");
-
-  // Load saved state on mount
   useEffect(() => {
-    const loadAppState = async () => {
-      try {
-        const state = await invoke<AppState>("load_state");
-        if (state.textures_path) {
-          setTexturesDir(state.textures_path);
-        }
-        setInitialSetupDone(state.initial_setup_done);
-        setLastSyncCommit(state.last_sync_commit);
-        setLastSyncTimestamp(state.last_sync_timestamp);
-        setGithubToken(state.github_token);
-        setSyncDisclaimerAcknowledged(state.sync_disclaimer_acknowledged || false);
-
-        // If setup is done, default to sync tab
-        if (state.initial_setup_done) {
-          setActiveTab("sync");
-          // Show disclaimer if not yet acknowledged
-          if (!state.sync_disclaimer_acknowledged) {
-            setShowSyncDisclaimer(true);
-          }
-        }
-      } catch (e) {
-        console.error("Failed to load state:", e);
-      }
-      setStateLoaded(true);
-    };
-    loadAppState();
+    invoke<Installation>("load_installation").then(i => {
+      setInstallation(i); setScreen(i.setup_complete ? "home" : "setup");
+    }).catch(e => setError(String(e))).finally(() => setLoaded(true));
+    const unlisten = listen<string>("iso-progress", e => setOutput(lines => [...lines.slice(-149), e.payload]));
+    return () => { void unlisten.then(fn => fn()); };
   }, []);
 
-  // Check if git is available on mount
-  useEffect(() => {
-    const checkGit = async () => {
-      try {
-        const available = await invoke<boolean>("check_git_installed");
-        setGitAvailable(available);
-        if (!available) {
-          const error = await invoke<string>("get_git_error");
-          setGitError(error);
-        }
-      } catch (e) {
-        setGitAvailable(false);
-        setGitError("Failed to check git availability");
-      }
-    };
-    checkGit();
-  }, []);
-
-  // Fetch app version and installer data on mount
-  useEffect(() => {
-    const fetchAppInfo = async () => {
-      try {
-        // Get app version
-        const version = await invoke<string>("get_app_version");
-        setAppVersion(version);
-
-        // Fetch installer data from repo
-        const result = await invoke<InstallerDataResult>("fetch_installer_data");
-
-        if (result.error) {
-          setInstallerDataError(result.error);
-          return;
-        }
-
-        if (result.data) {
-          setInstallerData(result.data);
-
-          // Check version compatibility
-          const comparison = await invoke<number>("compare_versions", {
-            v1: version,
-            v2: result.data.min_download_app_version,
-          });
-
-          if (comparison < 0) {
-            // App is outdated
-            setIsAppOutdated(true);
-            setRequiredVersion(result.data.min_download_app_version);
-          }
-        }
-      } catch (e) {
-        console.error("Failed to fetch app info:", e);
-        setInstallerDataError(String(e));
-      }
-    };
-    fetchAppInfo();
-  }, []);
-
-  // Retry fetching installer data
-  const handleRetryFetch = async () => {
-    setInstallerDataError(null);
-    try {
-      const result = await invoke<InstallerDataResult>("fetch_installer_data");
-
-      if (result.error) {
-        setInstallerDataError(result.error);
-        return;
-      }
-
-      if (result.data) {
-        setInstallerData(result.data);
-
-        // Check version compatibility
-        if (appVersion) {
-          const comparison = await invoke<number>("compare_versions", {
-            v1: appVersion,
-            v2: result.data.min_download_app_version,
-          });
-
-          if (comparison < 0) {
-            setIsAppOutdated(true);
-            setRequiredVersion(result.data.min_download_app_version);
-          }
-        }
-      }
-    } catch (e) {
-      console.error("Retry failed:", e);
-      setInstallerDataError(String(e));
-    }
-  };
-
-  // Save textures path when it changes
-  const handleTexturesDirChange = async (dir: string) => {
-    setTexturesDir(dir);
-    try {
-      await invoke("set_textures_path", { path: dir });
-    } catch (e) {
-      console.error("Failed to save textures path:", e);
-    }
-  };
-
-  // Handle install complete
-  const handleInstallComplete = async (commitSha: string) => {
-    try {
-      await invoke("mark_setup_complete", { commitSha });
-      setInitialSetupDone(true);
-      setLastSyncCommit(commitSha);
-      setLastSyncTimestamp(new Date().toISOString());
-    } catch (e) {
-      console.error("Failed to mark setup complete:", e);
-    }
-  };
-
-  // Handle sync complete
-  const handleSyncComplete = async (commitSha: string) => {
-    try {
-      await invoke("update_last_sync_commit", { commitSha });
-      setLastSyncCommit(commitSha);
-      setLastSyncTimestamp(new Date().toISOString());
-    } catch (e) {
-      console.error("Failed to update sync commit:", e);
-    }
-  };
-
-  // Handle manual setup toggle
-  const handleSetupToggle = async (done: boolean) => {
-    try {
-      await invoke("set_initial_setup_done", { done });
-      setInitialSetupDone(done);
-      if (done && !lastSyncCommit) {
-        // If marking as done manually, try to get latest commit
-        try {
-          const sha = await invoke<string>("get_latest_commit");
-          await invoke("update_last_sync_commit", { commitSha: sha });
-          setLastSyncCommit(sha);
-        } catch {
-          // Ignore errors
-        }
-      }
-    } catch (e) {
-      console.error("Failed to set setup done:", e);
-    }
-  };
-
-  // Handle GitHub token change
-  const handleTokenChange = async (token: string) => {
-    try {
-      await invoke("set_github_token", { token });
-      setGithubToken(token || null);
-    } catch (e) {
-      console.error("Failed to save GitHub token:", e);
-    }
-  };
-
-  // Handle tab change - show disclaimer when entering sync tab for first time
-  const handleTabChange = (tab: Tab) => {
-    if (tab === "sync" && !syncDisclaimerAcknowledged) {
-      setShowSyncDisclaimer(true);
-    }
-    setActiveTab(tab);
-  };
-
-  // Handle disclaimer acknowledgment
-  const handleDisclaimerAcknowledge = async (dontShowAgain: boolean) => {
-    setShowSyncDisclaimer(false);
-    if (dontShowAgain) {
-      setSyncDisclaimerAcknowledged(true);
-      try {
-        await invoke("set_sync_disclaimer_acknowledged", { acknowledged: true });
-      } catch (e) {
-        console.error("Failed to save disclaimer preference:", e);
-      }
-    }
-  };
-
-  // Show loading while state or installer data is loading
-  if (!stateLoaded || (!installerData && !installerDataError)) {
-    return (
-      <div className="min-h-screen bg-zinc-900 text-zinc-100 flex items-center justify-center">
-        <div className="animate-spin h-8 w-8 border-2 border-zinc-600 border-t-blue-400 rounded-full" />
-      </div>
-    );
+  async function task(label: string, action: () => Promise<void>) {
+    setBusy(label); setError(""); setNotice("");
+    try { await action(); } catch (e) { setError(String(e)); } finally { setBusy(""); }
   }
-
-  // Show outdated modal (blocking - no dismiss)
-  if (isAppOutdated && appVersion) {
-    return (
-      <div className="min-h-screen bg-zinc-900 text-zinc-100">
-        <AppOutdatedModal
-          currentVersion={appVersion}
-          requiredVersion={requiredVersion}
-          downloaderAppUrl={installerData?.downloader_app_url || ""}
-        />
-      </div>
-    );
+  async function save(value = installation) {
+    const saved = await invoke<Installation>("save_installation", { installation: value });
+    setInstallation(saved); return saved;
   }
-
-  // Show fetch error modal (blocking until retry succeeds)
-  if (installerDataError && !installerData) {
-    return (
-      <div className="min-h-screen bg-zinc-900 text-zinc-100">
-        <FetchErrorModal
-          error={installerDataError}
-          onRetry={handleRetryFetch}
-        />
-      </div>
-    );
+  function change(key: keyof Installation, value: string | boolean) {
+    setInstallation(i => ({ ...i, [key]: value }));
+    if (key === "original" || key === "installer" || key === "storage") { setApproval(""); setReview(""); }
   }
+  async function pick(key: keyof Installation, directory = false, extensions?: string[]) {
+    try {
+      const path = await open({ directory, multiple: false, filters: extensions ? [{ name: key === "installer" ? "NEXT installation ZIP" : "Game image", extensions }] : undefined });
+      if (typeof path === "string") { change(key, path); }
+    } catch (e) { setError(String(e)); }
+  }
+  function field(key: keyof Installation, label: string, directory = false, extensions?: string[]) {
+    return <label className="path-field"><span>{label}</span><div><input value={String(installation[key])} disabled={locked} onChange={e => change(key, e.target.value)} placeholder="Choose a location…" />
+      <button disabled={locked} onClick={() => void pick(key, directory, extensions)}>Browse</button></div></label>;
+  }
+  async function doReview() {
+    await save(); setOutput([]); setApproval("");
+    const text = await invoke<string>("review_iso"); setReview(text);
+    const token = /Approval token:\s*(\S+)/.exec(text)?.[1];
+    if (!token) { throw new Error("Builder did not provide an approval token. Check the review output."); }
+    setApproval(token);
+  }
+  async function doBuild() {
+    await save(); setOutput([]);
+    setInstallation(await invoke<Installation>("build_iso", { approval }));
+    setNotice("ISO verified and registered. Your original ISO is unchanged."); setApproval("");
+  }
+  async function checkTextures() {
+    const state = await invoke<{ initial_setup_done: boolean; last_sync_timestamp: string | null }>("load_state");
+    setTextureStatus(state.initial_setup_done ? `Installed · last sync ${state.last_sync_timestamp ? new Date(state.last_sync_timestamp).toLocaleDateString() : "unknown"}` : "Not installed / imported");
+  }
+  useEffect(() => { if (loaded && !textureBusy) { void checkTextures().catch(e => setError(String(e))); } }, [screen, loaded, textureBusy]);
+  async function launch(settings = false) {
+    await save(); await invoke("launch_emulator", { settings });
+  }
+  const isoPanel = <>
+    {field("original", "Original NCAA Football 06 ISO", false, ["iso"])}
+    {field("installer", "NEXT 27 installation ZIP", false, ["zip"])}
+    <label className="path-field"><span>Installed version label (from your package)</span><input disabled={locked} value={installation.game_version} onChange={e => change("game_version", e.target.value)} placeholder="For example: NEXT 27 v17.2" /></label>
+    <p>Review validates the source and detects supported patch-manifest or legacy installer layouts. Unsupported ZIPs are rejected by the original builder.</p>
+    <div className="actions"><button disabled={locked || !installation.original || !installation.installer || !installation.storage} onClick={() => void task("Reviewing package", doReview)}>1. Validate & review</button>
+      <button className="primary" disabled={locked || !approval} onClick={() => void task("Building and verifying ISO", doBuild)}>2. Approve review & create ISO</button>
+      <button disabled={locked || !installation.storage} onClick={() => void task("Recovering", async () => {
+        if (await confirm("Discard only the ISO Builder's recognized incomplete jobs? Completed ISOs and sources are retained.", { title: "Recover interrupted build", kind: "warning" })) {
+          await save(); setNotice(await invoke<string>("recover_iso"));
+        }
+      })}>Recover interrupted build</button></div>
+    {review && <details open><summary>Review changes before approving</summary><pre>{review}</pre></details>}
+    {installation.game_iso && <p className="success">Registered ISO: {installation.game_iso}</p>}
+  </>;
+  const emulatorPanel = <>
+    <p>Select the Linux x86-64 build from <strong>JDHalfrack’s ncaa-next-highmem-fix branch</strong>. Ordinary PCSX2 builds are not a substitute. This release detects/imports an existing emulator; it does not bundle one.</p>
+    {field("emulator", "PCSX2 Extended RAM executable or AppImage")}
+    <div className="actions"><button disabled={locked} onClick={() => void task("Finding PCSX2", async () => setCandidates(await invoke<string[]>("detect_emulators")))}>Find installed PCSX2</button></div>
+    {candidates.map(path => <button className="candidate" disabled={locked} key={path} onClick={() => { change("emulator", path); change("high_memory_confirmed", false); }}>{path}</button>)}
+    <label className="check"><input type="checkbox" disabled={locked} checked={installation.high_memory_confirmed} onChange={e => change("high_memory_confirmed", e.target.checked)} />I confirm this is the NCAA NEXT Extended RAM build.</label>
+    <p className="muted">Filename detection cannot verify the high-memory patch. Configurations and saves use {installation.storage || "your storage directory"}/emulator/PCSX2. Existing system and EmuDeck settings stay separate.</p>
+    <div className="actions"><button disabled={locked || !installation.storage} onClick={() => void task("Importing BIOS", async () => {
+      await save(); const source = await open({ multiple: false, title: "Select your extracted PS2 BIOS ROM (not ZIP)" });
+      if (typeof source === "string") setInstallation(await invoke<Installation>("import_bios", { source }));
+    })}>Import your BIOS ROM</button>
+    <button disabled={locked || !installation.storage} onClick={() => void task("Importing profile", async () => {
+      await save(); const source = await open({ multiple: false, title: "Copy existing PCSX2.ini into isolated profile", filters: [{ name: "PCSX2 configuration", extensions: ["ini"] }] });
+      if (typeof source === "string") { await invoke("import_profile", { source }); setNotice("Profile copied. Original configuration retained."); }
+    })}>Import PCSX2.ini / controller mappings</button>
+    <button disabled={locked || !installation.emulator || !installation.storage} onClick={() => void task("PCSX2 settings open — close PCSX2 to return", () => launch(true))}>Open emulator settings & configure controller</button></div>
+    <p>{installation.bios ? `BIOS imported: ${installation.bios}` : "Import an extracted BIOS ROM that you own. ZIP archives must be extracted first."}</p>
+    <p>In PCSX2 Settings → Controllers, select SDL and use Automatic Mapping for the Steam Deck controller. Imported mappings are retained. Steam’s Gamepad layout exposes the Deck controls in Gaming Mode.</p>
+  </>;
+  const texturesPanel = <>
+    <p>The original Texture Downloader v2 handles installation, incremental updates, verification, retries and custom texture preservation. The selected directory is automatically shared with the isolated emulator profile.</p>
+    <p className="muted">Texture root: {installation.textures || "Choose storage first"}. GitHub authentication applies to updates.</p>
+    {!!installation.storage && <TextureManager onBusyChange={setTextureBusy} onPathChange={path => setInstallation(i => ({ ...i, textures: path }))} />}
+  </>;
 
-  return (
-    <div className="min-h-screen bg-zinc-900 text-zinc-100 p-6 overflow-auto flex flex-col">
-      {/* Sync Disclaimer Dialog */}
-      {showSyncDisclaimer && (
-        <SyncDisclaimerDialog onAcknowledge={handleDisclaimerAcknowledge} />
-      )}
-
-      <div className="max-w-xl mx-auto space-y-6 flex-1">
-        <Header version={appVersion || undefined} />
-
-        {/* Tabs */}
-        <div className="flex gap-1 border-b border-zinc-700">
-          <TabButton
-            label="Install"
-            isActive={activeTab === "install"}
-            onClick={() => handleTabChange("install")}
-          />
-          <TabButton
-            label="Sync"
-            isActive={activeTab === "sync"}
-            onClick={() => handleTabChange("sync")}
-            disabled={!initialSetupDone}
-          />
-        </div>
-
-        {/* Tab content */}
-        <section className="bg-zinc-800 rounded-lg p-5 border border-zinc-700">
-          {activeTab === "install" ? (
-            <>
-              <h2 className="text-lg font-semibold text-zinc-100 mb-1 uppercase tracking-wide">
-                First Time Installation
-              </h2>
-              {installerData?.total_size && (
-                <p className="text-sm text-zinc-400 mb-4">
-                  Estimated download size: {installerData.total_size} GB
-                </p>
-              )}
-              <InstallTab
-                texturesDir={texturesDir}
-                setTexturesDir={handleTexturesDirChange}
-                gitAvailable={gitAvailable}
-                gitError={gitError}
-                onInstallComplete={handleInstallComplete}
-              />
-
-              {/* Manual setup checkbox */}
-              <div className="mt-6 pt-4 border-t border-zinc-700">
-                <label className="flex items-center gap-3 text-sm text-zinc-400 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={initialSetupDone}
-                    onChange={(e) => handleSetupToggle(e.target.checked)}
-                    className="w-4 h-4 rounded bg-zinc-700 border-zinc-600 text-blue-500 focus:ring-blue-500 focus:ring-offset-zinc-800"
-                  />
-                  <span>
-                    I already have textures installed (enable Sync tab)
-                  </span>
-                </label>
-                <p className="mt-2 text-xs text-zinc-500 ml-7">
-                  Check this if you installed textures manually or from a previous version.
-                  This enables the Sync tab for downloading updates.
-                </p>
-              </div>
-            </>
-          ) : (
-            <>
-              <h2 className="text-lg font-semibold text-zinc-100 mb-4 uppercase tracking-wide">
-                Sync Textures
-              </h2>
-              <SyncTab
-                texturesDir={texturesDir}
-                lastSyncCommit={lastSyncCommit}
-                lastSyncTimestamp={lastSyncTimestamp}
-                githubToken={githubToken}
-                onSyncComplete={handleSyncComplete}
-                onTokenChange={handleTokenChange}
-              />
-            </>
-          )}
-        </section>
-      </div>
-
-      {/* Footer with version */}
-      {appVersion && (
-        <footer className="text-center text-xs text-zinc-600 mt-4 pb-2">
-          v{appVersion}
-        </footer>
-      )}
-    </div>
-  );
+  if (!loaded) return <main className="launcher"><p>Loading your installation…</p></main>;
+  return <div className="launcher">
+    <header className="launcher-header"><div><span className="eyebrow">STEAM DECK / LINUX · TEST CANDIDATE</span><h1>NCAA <strong>NEXT 27</strong></h1></div><span className="badge">All-in-one launcher</span></header>
+    <nav aria-label="Main navigation">{([ ["home", "Home"], ["setup", "Setup & storage"], ["iso", "Rebuild / update ISO"], ["textures", "Update textures"], ["help", "Steam & testing"] ] as [Screen, string][]).map(([id, title]) => <button key={id} disabled={locked} aria-current={screen === id ? "page" : undefined} onClick={() => setScreen(id)}>{title}</button>)}</nav>
+    <main>
+      {error && <div className="alert" role="alert">{error}</div>}
+      {notice && <div className="success" role="status">{notice}</div>}
+      {busy && <div className="job" role="status"><span className="pulse" />{busy}
+        {(busy.includes("Building") || busy.includes("Reviewing")) && <button onClick={() => void invoke("cancel_iso_job")}>Cancel ISO operation</button>}</div>}
+      {screen === "home" && <>
+        <section className="hero"><span className="eyebrow">YOUR GAME. READY WHEN YOU ARE.</span><h2>College football,<br />on your Deck.</h2>
+          <p>{installation.game_version || "NEXT 27 · version not recorded"}</p>
+          <button className="play" disabled={locked || !installation.game_iso || !installation.bios || !installation.emulator || !installation.high_memory_confirmed} onClick={() => void task("Game running — exit PCSX2 to return", () => launch())}>▶ Play NCAA NEXT 27</button>
+          <p className="muted">{installation.game_iso ? installation.game_iso : "Complete setup or import your existing ISO to get started."}</p></section>
+        <section className="status-grid"><article><h3>Installation</h3><p>{installation.setup_complete ? "Setup saved" : "Setup incomplete"}</p></article><article><h3>Textures</h3><p>{textureStatus}</p></article><article><h3>Emulator</h3><p>{installation.emulator ? (installation.high_memory_confirmed ? "Extended RAM confirmed by user" : "Compatibility confirmation required") : "Not configured"}</p></article></section>
+        <section className="panel"><h2>Manage installation</h2><div className="actions"><button disabled={locked} onClick={() => { setStep(5); setScreen("setup"); }}>Emulator settings</button><button disabled={locked} onClick={() => { setStep(0); setScreen("setup"); }}>Storage settings</button><button disabled={locked} onClick={() => void task("Changing game ISO", async () => {
+          const path = await open({ multiple: false, filters: [{ name: "Installed NEXT ISO", extensions: ["iso"] }] });
+          if (typeof path === "string") await save({ ...installation, game_iso: path, game_version: "NEXT 27 (imported; version unverified)" });
+        })}>Change game ISO</button></div></section>
+      </>}
+      {screen === "setup" && <section className="panel"><h2>Setup · {steps[step]}</h2>
+        <ol className="steps">{steps.map((name, index) => <li key={name}><button disabled={locked} aria-current={step === index ? "step" : undefined} onClick={() => setStep(index)}>{index + 1}. {name}</button></li>)}</ol>
+        {step === 0 && <><p>Choose persistent storage on the internal SSD or microSD. Allow space for a new ISO, the texture pack and saves. Changing this location uses a separate emulator profile; existing data is retained in its original location.</p>{field("storage", "Installation directory", true)}{field("textures", "Texture root (optional: import existing directory containing SLUS-21214)", true)}<button disabled={locked || !installation.storage} onClick={() => void task("Saving storage", async () => { await save(); setNotice("Storage saved. ISOs, BIOS and emulator data remain outside the application."); })}>Save storage</button></>}
+        {step === 1 && <>{field("original", "Your original NCAA Football 06 ISO", false, ["iso"])}<p>The source is validated by the builder together with your installation package in step 4.</p><button disabled={locked || !installation.storage} onClick={() => void task("Importing existing game", async () => {
+          const path = await open({ multiple: false, filters: [{ name: "Existing NEXT ISO", extensions: ["iso"] }] });
+          if (typeof path === "string") { await save({ ...installation, game_iso: path, game_version: "NEXT 27 (imported; version unverified)" }); setStep(4); }
+        })}>I already have a NEXT ISO — import it</button></>}
+        {step === 2 && <>{field("installer", "Downloaded NEXT 27 installation ZIP", false, ["zip"])}<p>Select an official supported patch ZIP. The review in the next step checks its contents; a GitHub source archive is not automatically an installation package.</p></>}
+        {step === 3 && isoPanel}
+        {step === 4 && texturesPanel}
+        {step === 5 && emulatorPanel}
+        {step === 6 && <><p>Your original game and BIOS are never included in distribution packages. Complete the checklist below, then save setup.</p><ul><li>Game ISO: {installation.game_iso || "Missing"}</li><li>BIOS: {installation.bios || "Missing"}</li><li>Emulator: {installation.emulator || "Missing"}</li><li>Textures: {textureStatus}</li></ul><button className="primary" disabled={locked || !installation.game_iso || !installation.bios || !installation.emulator || !installation.high_memory_confirmed} onClick={() => void task("Finishing setup", async () => { await save({ ...installation, setup_complete: true }); setScreen("home"); })}>Finish setup & go home</button></>}
+        <div className="wizard-actions"><button disabled={locked || step === 0} onClick={() => setStep(step - 1)}>Back</button><button className="primary" disabled={locked || step === 6 || !installation.storage} onClick={() => void task("Saving setup", async () => { await save(); setStep(step + 1); })}>Save & continue</button></div>
+      </section>}
+      {screen === "iso" && <section className="panel"><h2>Rebuild or update game ISO</h2>{isoPanel}</section>}
+      {screen === "textures" && <section className="panel"><h2>Install, update & repair textures</h2>{texturesPanel}</section>}
+      {screen === "help" && <section className="panel"><h2>Steam Deck test candidate</h2><p>In Desktop Mode: download the AppImage, open Properties → Permissions → “Is executable”, then open it. No root or SteamOS partition changes are needed.</p><p>Add it to Steam using Games → Add a Non-Steam Game → Browse. Select the AppImage and use the Gamepad with Joystick Trackpad layout. Launch it in Gaming Mode without Proton. Steam + X opens the on-screen keyboard.</p><p>Use touch, mouse, Tab / Shift+Tab, or controller D-pad / left stick to move focus. A activates the focused control. B closes an open dialog where supported.</p><p>Tester checklist: install on internal SSD and microSD; review and build a real package; interrupt and resume textures; check user-customs and dash-disabled files; import BIOS and controller mappings; play a game; exit and relaunch; update textures without repeating setup. Test LCD and OLED, Desktop and Gaming modes.</p><p>Physical Deck tests and actual gameplay are pending community testing. Automated Linux process tests do not establish hardware compatibility.</p><p>Keep your installation folder when replacing the AppImage. Do not move or disconnect the SD card during a build or sync.</p></section>}
+      {output.length > 0 && <details className="panel" open={!!busy}><summary>ISO Builder progress</summary><pre aria-live="polite">{output.join("\n")}</pre></details>}
+    </main><footer>NCAA NEXT 27 · Linux x86-64 · Built on Texture Downloader v2 and PS2 ISO Builder · No game or BIOS included</footer>
+  </div>;
 }
-
-export default App;

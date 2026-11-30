@@ -38,11 +38,9 @@ pub struct InstallerDataResult {
 
 /// Get the app version from Cargo.toml/tauri.conf.json
 #[tauri::command]
-pub fn get_app_version(app_handle: tauri::AppHandle) -> String {
-    app_handle
-        .package_info()
-        .version
-        .to_string()
+pub fn get_app_version(_app_handle: tauri::AppHandle) -> String {
+    // Upstream protocol compatibility is independent of launcher version.
+    "2.0.3".to_string()
 }
 
 /// Fetch installer-data.json from the mod repository

@@ -1,7 +1,7 @@
 [package]
 name = "ps2-textures-downloader"
-version = "2.0.3"
-description = "Download and sync texture replacement packs for PS2 mod projects"
+version = "0.1.0"
+description = "NCAA NEXT 27 Linux launcher and installation manager"
 edition = "2021"
 
 [lib]
@@ -25,6 +25,8 @@ reqwest = { version = "0.11", features = ["json"] }
 futures-util = "0.3"
 sha1 = "0.10"
 hex = "0.4"
+libc = "0.2"
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = ["Win32_Foundation", "Win32_System_Power", "Win32_System_Threading"] }

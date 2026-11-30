@@ -48,6 +48,7 @@ type SyncStatus = "idle" | "checking" | "syncing" | "complete" | "error";
 type SyncMode = "incremental" | "full";
 
 interface SyncTabProps {
+  onBusyChange: (busy: boolean) => void;
   texturesDir: string;
   lastSyncCommit: string | null;
   lastSyncTimestamp: string | null;
@@ -74,6 +75,7 @@ function formatDate(isoDate: string | null): string {
 }
 
 function SyncTab({
+  onBusyChange,
   texturesDir,
   lastSyncCommit,
   lastSyncTimestamp,
@@ -266,10 +268,12 @@ function SyncTab({
 
   const isSyncing = syncStatus === "syncing";
   const isChecking = syncStatus === "checking";
+  useEffect(() => { onBusyChange(isSyncing || isChecking); return () => onBusyChange(false); }, [isSyncing, isChecking, onBusyChange]);
 
   return (
     <div className="space-y-4">
-      {/* GitHub API Token */}
+      {isSyncing || isChecking ? <button type="button" onClick={() => void invoke("cancel_textures")}>Cancel texture operation</button> : null}
+        {/* GitHub API Token */}
       <div className="bg-zinc-900 border border-zinc-700 rounded-lg p-4">
         <button
           type="button"
