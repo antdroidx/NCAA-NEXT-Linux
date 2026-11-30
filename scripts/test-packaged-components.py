@@ -28,6 +28,7 @@ with tempfile.TemporaryDirectory(prefix="NEXT packaged test ") as temp:
     subprocess.run([git, "clone", "--sparse", str(repo), str(dest)], env=env, check=True)
     assert (dest / "fixture.txt").read_text() == "synthetic integration fixture\n"
     env["XDG_CONFIG_HOME"] = str(work / "isolated config")
+    Path(env["XDG_CONFIG_HOME"]).mkdir()
     subprocess.run(["xvfb-run", "-a", str(resources / "pcsx2/AppRun"), "-testconfig"], env=env, check=True, timeout=60)
     assert (Path(env["XDG_CONFIG_HOME"]) / "PCSX2/inis/PCSX2.ini").is_file()
 print("PASS: packaged Java/ISO Builder, Git init/commit/sparse clone, Extended RAM PCSX2 isolated startup")
