@@ -70,6 +70,7 @@ jobs:
           image=$(find src-tauri/target/release/bundle/appimage -name '*.AppImage' -print -quit)
           chmod +x "$image"
           "$image" --appimage-extract >/dev/null
+          python3 scripts/test-packaged-components.py squashfs-root
           timeout 15s xvfb-run -a squashfs-root/AppRun > .build/appimage-smoke.log 2>&1 &
           job=$!
           sleep 10
