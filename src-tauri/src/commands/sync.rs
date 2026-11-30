@@ -1814,3 +1814,28 @@ pub async fn execute_analyzed_sync(
         new_commit_sha: commit_sha,
     })
 }
+
+#[cfg(test)]
+mod integration_preservation_tests {
+    use super::*;
+    #[test]
+    fn custom_files_are_excluded_and_disabled_files_keep_their_destination() {
+        let root = std::env::temp_dir().join(format!("next-textures-test-{}", std::process::id()));
+        let slus = root.join(SLUS_FOLDER);
+        fs::create_dir_all(slus.join("user-customs")).unwrap();
+        fs::create_dir_all(slus.join("team")).unwrap();
+        let custom = slus.join("user-customs/mine.png");
+        fs::write(&custom, b"custom data that must survive").unwrap();
+        let disabled = slus.join("team/-uniform.png");
+        fs::write(&disabled, b"disabled default").unwrap();
+        let files = build_local_file_map(&root).unwrap();
+        assert!(!files.keys().any(|path| path.contains("user-customs")));
+        assert!(remove_synced_file(&slus, &custom).is_err());
+        assert_eq!(fs::read(&custom).unwrap(), b"custom data that must survive");
+        let (exists, is_disabled, path) = find_local_file(&slus, "team/uniform.png");
+        assert!(exists && is_disabled);
+        assert_eq!(path, disabled);
+        assert!(!slus.join("team/uniform.png").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+}

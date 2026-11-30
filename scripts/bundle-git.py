@@ -36,11 +36,11 @@ while pending:
         if not dest.exists():
             shutil.copy2(source, dest)
             pending.append(dest)
-        owner = subprocess.run(["dpkg-query", "-S", str(source)], capture_output=True, text=True).stdout
-        if not owner:
-            owner = subprocess.run(["dpkg-query", "-S", str(source.resolve())], capture_output=True, text=True).stdout
-        if owner:
-            packages.add(owner.split(": ")[0])
+            owner = subprocess.run(["dpkg-query", "-S", str(source)], capture_output=True, text=True).stdout
+            if not owner:
+                owner = subprocess.run(["dpkg-query", "-S", str(source.resolve())], capture_output=True, text=True).stdout
+            if owner:
+                packages.add(owner.split(": ")[0])
 wrapper = root / "bin/git"
 wrapper.write_text('''#!/bin/sh
 set -eu

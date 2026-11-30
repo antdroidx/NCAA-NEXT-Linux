@@ -21,6 +21,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          cache-on-failure: true
       - name: Linux build dependencies
         run: |
           sudo apt-get update
@@ -38,7 +39,7 @@ jobs:
       - name: Test unmodified bundled Extended RAM emulator startup
         run: |
           mkdir -p .build/emulator-test
-          XDG_CONFIG_HOME="$PWD/.build/emulator-test" xvfb-run -a src-tauri/resources/pcsx2/AppRun -testconfig
+          XDG_CONFIG_HOME="$PWD/.build/emulator-test" timeout 60s xvfb-run -a src-tauri/resources/pcsx2/AppRun -testconfig
           test -f .build/emulator-test/PCSX2/inis/PCSX2.ini
           head -n 70 src-tauri/resources/pcsx2/AppRun || true
       - name: Test real bundled ISO Builder
@@ -46,12 +47,19 @@ jobs:
       - name: Prepare corresponding high-memory emulator source (no rebuild)
         run: bash scripts/emulator-sources.sh
       - name: Rust tests (upstream downloader and launcher)
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - name: Build AppImage
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
           NO_STRIP: '1'
-        run: npm run tauri -- build --bundles appimage
+        run: npm run tauri -- build --bundles appimage --verbose 2>&1 | tee .build/tauri-build.log
+      - name: Packaging diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-build-diagnostics
+          include-hidden-files: true
+          path: .build/tauri-build.log
       - name: AppImage smoke test
         run: |
           image=$(find src-tauri/target/release/bundle/appimage -name '*.AppImage' -print -quit)
@@ -77,6 +85,7 @@ jobs:
         with:
           name: NCAA-NEXT-27-Linux-x86_64-candidate
           include-hidden-files: true
+          compression-level: 0
           if-no-files-found: error
           path: |
             src-tauri/target/release/bundle/appimage/*.AppImage
@@ -89,4 +98,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: bundled-component-corresponding-source
+          include-hidden-files: true
+          compression-level: 0
           path: .build/corresponding-source/

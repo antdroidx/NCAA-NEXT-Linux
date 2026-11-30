@@ -6,6 +6,7 @@ use tauri::{AppHandle, Manager};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 static SESSION_TOKEN: Mutex<Option<String>> = Mutex::new(None);
+static STATE_WRITE: Mutex<()> = Mutex::new(());
 static TOKEN_OVERRIDDEN: AtomicBool = AtomicBool::new(false);
 fn token_entry() -> Result<keyring::Entry, String> {
     keyring::Entry::new("com.ncaanext.launcher", "github-token").map_err(|e| e.to_string())
@@ -74,6 +75,7 @@ pub fn load_state(app: AppHandle) -> Result<AppState, String> {
 /// Save the app state to disk
 #[tauri::command]
 pub fn save_state(app: AppHandle, state: AppState) -> Result<(), String> {
+    let _lock = STATE_WRITE.lock().map_err(|e| e.to_string())?;
     let state_path = get_state_path(&app)?;
 
     let contents = serde_json::to_string_pretty(&state)
@@ -142,4 +144,16 @@ pub fn set_sync_disclaimer_acknowledged(app: AppHandle, acknowledged: bool) -> R
     let mut state = load_state(app.clone())?;
     state.sync_disclaimer_acknowledged = acknowledged;
     save_state(app, state)
+}
+
+#[cfg(test)]
+mod credential_tests {
+    use super::*;
+    #[test]
+    fn secrets_never_appear_in_persisted_json() {
+        let state = AppState { github_token: Some("test-secret-do-not-persist".into()), ..Default::default() };
+        let json = serde_json::to_string(&state).unwrap();
+        assert!(!json.contains("test-secret-do-not-persist"));
+        assert!(!json.contains("github_token"));
+    }
 }
