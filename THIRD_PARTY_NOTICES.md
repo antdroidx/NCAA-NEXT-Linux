@@ -7,7 +7,7 @@ in LICENSE. Original algorithms and repository mappings are retained.
 
 PS2 ISO Builder 0.4.0 by antdroidx and contributors runs as a separate CLI
 component under GPL-3.0-or-later. Exact source revision:
-`8aeb4e29f4102154e8627973f422bf12ea8e62a8`.
+`36af2044e90729c3222fe353421f37408d8098b9`.
 https://github.com/antdroidx/PS2-ISO-Builder
 Its license, notices and Java runtime legal files accompany the AppImage.
 The exact source archive accompanies CI artifacts.

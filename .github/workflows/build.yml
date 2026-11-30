@@ -52,7 +52,12 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
           NO_STRIP: '1'
-        run: npm run tauri -- build --bundles appimage --verbose 2>&1 | tee .build/tauri-build.log
+        run: |
+          set -o pipefail
+          # jpackage loads libjvm privately; linuxdeploy's recursive ELF scan needs
+          # the runtime's server/lib directories to resolve the same dependency.
+          export LD_LIBRARY_PATH="$PWD/src-tauri/resources/iso-builder/lib/runtime/lib/server:$PWD/src-tauri/resources/iso-builder/lib/runtime/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          npm run tauri -- build --bundles appimage --verbose 2>&1 | tee .build/tauri-build.log
       - name: Packaging diagnostics
         if: always()
         uses: actions/upload-artifact@v4

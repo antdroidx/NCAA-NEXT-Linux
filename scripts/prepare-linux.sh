@@ -9,7 +9,7 @@ tar xzf .build/builder.tar.gz -C .build
 cp -a .build/PS2-ISO-Builder/PS2-ISO-Builder src-tauri/resources/iso-builder
 mkdir -p src-tauri/resources/notices
 cp -a .build/PS2-ISO-Builder/{LICENSE,LICENSES,THIRD_PARTY_NOTICES.md,PROVENANCE.md} src-tauri/resources/notices/
-curl --fail --location --retry 3 https://github.com/antdroidx/PS2-ISO-Builder/archive/8aeb4e29f4102154e8627973f422bf12ea8e62a8.tar.gz -o .build/iso-builder-source.tar.gz
+curl --fail --location --retry 3 https://github.com/antdroidx/PS2-ISO-Builder/archive/36af2044e90729c3222fe353421f37408d8098b9.tar.gz -o .build/iso-builder-source.tar.gz
 python3 scripts/bundle-git.py
 mkdir -p .build/pcsx2-extract
 gh release download components-20261130 --repo antdroidx/NCAA-NEXT-Linux --pattern pcsx2-highmem-b0a4692.AppImage --dir .build
