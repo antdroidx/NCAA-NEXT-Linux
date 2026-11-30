@@ -222,6 +222,15 @@ fn prepare_profile(i: &Installation) -> Result<PathBuf, String> {
         ("Filenames", "BIOS", Path::new(&i.bios).file_name().unwrap_or_default().to_string_lossy().into()),
         ("EmuCore/GS", "LoadTextureReplacements", "true".into()),
     ] { text = set_ini(&text, section, key, &value); }
+    // Imported profiles may contain absolute EmuDeck save paths. Keep all writes
+    // inside this installation while retaining renderer and controller options.
+    for (key, dir) in [("MemoryCards", "memcards"), ("Savestates", "sstates"),
+        ("Snapshots", "snaps"), ("Logs", "logs"), ("Cache", "cache"),
+        ("Cheats", "cheats"), ("CheatsWS", "cheats_ws"), ("InputProfiles", "inputprofiles")] {
+        let path = root.join(dir);
+        fs::create_dir_all(&path).map_err(err)?;
+        text = set_ini(&text, "Folders", key, &path.to_string_lossy());
+    }
     fs::write(&ini, text).map_err(err)?;
     Ok(root)
 }
@@ -315,5 +324,20 @@ mod tests {
     #[test] fn rejects_ini_injection_and_relative_paths() {
         assert!(valid_path("/games/a\n[Folders]").is_err());
         assert!(valid_path("relative.iso").is_err());
+    }
+    #[test] fn imported_profile_preserves_controller_but_isolates_saves() {
+        let root = std::env::temp_dir().join(format!("next-profile-test-{}", std::process::id()));
+        let inis = root.join("emulator/PCSX2/inis");
+        fs::create_dir_all(&inis).unwrap();
+        fs::write(inis.join("PCSX2.ini"), "[UI]\nSettingsVersion = 1\n[Pad1]\nCross = SDL-0/A\n[EmuCore/GS]\nRenderer = 12\n[Folders]\nMemoryCards = /existing/emudeck/memcards\n").unwrap();
+        let i = Installation { storage: root.to_string_lossy().into(), textures: root.join("textures").to_string_lossy().into(), bios: root.join("bios/test.bin").to_string_lossy().into(), ..Default::default() };
+        prepare_profile(&i).unwrap();
+        let text = fs::read_to_string(inis.join("PCSX2.ini")).unwrap();
+        assert!(text.contains("Cross = SDL-0/A"));
+        assert!(text.contains("Renderer = 12"));
+        assert!(text.contains("LoadTextureReplacements = true"));
+        assert!(!text.contains("/existing/emudeck/memcards"));
+        assert!(root.join("emulator/PCSX2/memcards").is_dir());
+        fs::remove_dir_all(root).unwrap();
     }
 }

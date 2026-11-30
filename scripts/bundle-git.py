@@ -1,24 +1,32 @@
 """Bundle distro Git, non-glibc dependencies, licenses and source provenance."""
 from pathlib import Path
+import os
 import re
 import shutil
 import subprocess
 root = Path("src-tauri/resources/git")
-for part in ("bin", "lib", "libexec", "share", "notices"):
+for part in ("bin/native", "lib", "libexec", "share", "notices"):
     (root / part).mkdir(parents=True, exist_ok=True)
-shutil.copy2(shutil.which("git"), root / "bin/git-real")
+git_binary = Path(shutil.which("git"))
+native = (root / "bin/native/git").resolve()
+shutil.copy2(git_binary, native)
+def copy_helper(source, dest):
+    if os.path.samefile(source, git_binary):
+        Path(dest).symlink_to(os.path.relpath(native, Path(dest).parent))
+        return dest
+    return shutil.copy2(source, dest)
 git_exec = subprocess.check_output(["git", "--exec-path"], text=True).strip()
-shutil.copytree(git_exec, root / "libexec", dirs_exist_ok=True, symlinks=False)
+shutil.copytree(git_exec, root / "libexec", dirs_exist_ok=True, symlinks=False, copy_function=copy_helper)
 shutil.copytree("/usr/share/git-core", root / "share/git-core", dirs_exist_ok=True)
 packages = {"git", "git-man"}
 glibc = re.compile(r"^(libc\.|libm\.|libpthread\.|libdl\.|librt\.|libresolv\.|libutil\.|ld-linux)")
-pending = [root / "bin/git-real"] + list((root / "libexec").iterdir())
+pending = [native] + list((root / "libexec").iterdir())
 visited = set()
 while pending:
     file = pending.pop()
-    if not file.is_file() or file in visited:
+    if not file.is_file() or file.resolve() in visited:
         continue
-    visited.add(file)
+    visited.add(file.resolve())
     libs = subprocess.run(["ldd", str(file)], capture_output=True, text=True).stdout
     for match in re.finditer(r"=> (/\S+)", libs):
         source = Path(match[1])
@@ -40,7 +48,7 @@ base=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 export GIT_EXEC_PATH="$base/libexec"
 export GIT_TEMPLATE_DIR="$base/share/git-core/templates"
 export LD_LIBRARY_PATH="$base/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-exec "$base/bin/git-real" "$@"
+exec "$base/bin/native/git" "$@"
 ''')
 wrapper.chmod(0o755)
 sources = set()

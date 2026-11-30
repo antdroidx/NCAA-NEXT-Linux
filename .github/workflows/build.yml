@@ -26,6 +26,10 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libdbus-1-dev patchelf git xvfb
       - run: npm ci
       - run: npm run build
+      - name: Launcher UI flow tests at Deck resolution
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test --reporter=line
       - name: Prepare bundled ISO Builder, Java and Git
         run: bash scripts/prepare-linux.sh
       - name: Test real bundled ISO Builder
@@ -60,6 +64,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NCAA-NEXT-27-Linux-x86_64-candidate
+          include-hidden-files: true
           if-no-files-found: error
           path: |
             src-tauri/target/release/bundle/appimage/*.AppImage
@@ -67,6 +72,7 @@ jobs:
             .build/appimage-smoke.log
             TESTING.md
             THIRD_PARTY_NOTICES.md
+            test-results/*.png
       - name: Upload corresponding sources
         uses: actions/upload-artifact@v4
         with:

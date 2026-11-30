@@ -43,7 +43,10 @@ async fn download_file(
             Err((message, retryable)) => match DOWNLOAD_RETRY_DELAYS_SECS.get(attempt) {
                 Some(&delay) if retryable => {
                     attempt += 1;
-                    tokio::time::sleep(Duration::from_secs(delay)).await;
+                    tokio::select! {
+                        _ = tokio::time::sleep(Duration::from_secs(delay)) => {},
+                        _ = crate::cancellation::wait() => { crate::cancellation::check()?; }
+                    }
                 }
                 _ => return Err(message),
             },
@@ -71,10 +74,10 @@ async fn download_file_once(
         req = req.header("Authorization", format!("Bearer {}", t));
     }
 
-    let response = req
-        .send()
-        .await
-        .map_err(|e| (format!("Failed to download file: {}", e), true))?;
+    let response = tokio::select! {
+        result = req.send() => result.map_err(|e| (format!("Failed to download file: {}", e), true))?,
+        _ = crate::cancellation::wait() => return Err(("Texture operation cancelled".into(), false)),
+    };
 
     if !response.status().is_success() {
         return Err((
@@ -83,10 +86,10 @@ async fn download_file_once(
         ));
     }
 
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|e| (format!("Failed to read file content: {}", e), true))?;
+    let bytes = tokio::select! {
+        result = response.bytes() => result.map_err(|e| (format!("Failed to read file content: {}", e), true))?,
+        _ = crate::cancellation::wait() => return Err(("Texture operation cancelled".into(), false)),
+    };
 
     // Ensure parent directory exists
     if let Some(parent) = dest_path.parent() {

@@ -58,7 +58,7 @@ export default function App() {
     } catch (e) { setError(String(e)); }
   }
   function field(key: keyof Installation, label: string, directory = false, extensions?: string[]) {
-    return <label className="path-field"><span>{label}</span><div><input value={String(installation[key])} disabled={locked} onChange={e => change(key, e.target.value)} placeholder="Choose a location…" />
+    return <label className="path-field"><span>{label}</span><div><input aria-label={label} value={String(installation[key])} disabled={locked} onChange={e => change(key, e.target.value)} placeholder="Choose a location…" />
       <button disabled={locked} onClick={() => void pick(key, directory, extensions)}>Browse</button></div></label>;
   }
   async function doReview() {
